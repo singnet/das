@@ -150,9 +150,9 @@ void MettaParserActions::expression_end(bool toplevel, const string& metta_strin
         RAISE_ERROR("Invalid metta expression: AND/OR are not supported.");
         return;
     } else if (this->current_expression_type == STV) {
-        // Anything other than a number increments arity.
-        if ((this->stv_count != 2) || (arity != 0)) {
-            RAISE_ERROR("Invalid stv: expected exactly 2 numbers");
+        // A truth value only exists inside a link, and anything other than a number increments arity.
+        if (toplevel || (this->stv_count != 2) || (arity != 0)) {
+            RAISE_ERROR("Invalid stv: expected exactly 2 numbers inside a link");
         }
         this->current_expression_size = this->expression_size_stack.top();
         this->expression_size_stack.pop();
@@ -177,10 +177,9 @@ void MettaParserActions::expression_end(bool toplevel, const string& metta_strin
 
 void MettaParserActions::add_stv_number(double value) {
     if (this->stv_count == 0) {
-        this->custom_attributes[MettaMapping::TRUTH_VALUE] = make_pair(value, 0.0);
+        this->custom_attributes[MettaMapping::TRUTH_VALUE] = array<double, 2>{value, 0.0};
     } else {
-        auto& stv = std::get<pair<double, double>>(this->custom_attributes[MettaMapping::TRUTH_VALUE]);
-        stv.second = value;
+        std::get<array<double, 2>>(this->custom_attributes[MettaMapping::TRUTH_VALUE])[1] = value;
     }
     this->stv_count++;
 }
