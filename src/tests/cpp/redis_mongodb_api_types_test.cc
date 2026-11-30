@@ -136,7 +136,7 @@ TEST(RedisMongoDBCustomAttributes, Stv) {
     Node similarity("Symbol", "Similarity");
     Node human("Symbol", "\"human\"");
     Properties attributes;
-    attributes["stv"] = make_pair(0.25, 0.5);
+    attributes["stv"] = array<double, 2>{0.25, 0.5};
     attributes["name"] = string("human");
     attributes["count"] = 7L;
     attributes["weight"] = 0.75;
@@ -147,9 +147,9 @@ TEST(RedisMongoDBCustomAttributes, Stv) {
     MongodbDocument document(&link, "", {}, false);
     auto extracted = document.extract_custom_attributes(document.get_object("custom_attributes"));
     EXPECT_EQ(extracted.size(), attributes.size());
-    auto stv = extracted.get<pair<double, double>>("stv");
-    EXPECT_TRUE(Utils::epsilon_equals(stv.first, 0.25));
-    EXPECT_TRUE(Utils::epsilon_equals(stv.second, 0.5));
+    auto stv = extracted.get<array<double, 2>>("stv");
+    EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.25));
+    EXPECT_TRUE(Utils::epsilon_equals(stv[1], 0.5));
     EXPECT_EQ(extracted.get<string>("name"), "human");
     EXPECT_EQ(extracted.get<long>("count"), 7L);
     EXPECT_TRUE(Utils::epsilon_equals(extracted.get<double>("weight"), 0.75));
@@ -164,9 +164,10 @@ TEST(RedisMongoDBCustomAttributes, Stv) {
         for (double value : values) stv.append(value);
         auto stored = make_document(kvp("custom_attributes", make_document(kvp("stv", stv.extract()))));
         bsoncxx::v_noabi::stdx::optional<bsoncxx::v_noabi::document::value> optional(std::move(stored));
-        MongodbDocument invalid(optional);
-        EXPECT_THROW(invalid.extract_custom_attributes(invalid.get_object("custom_attributes")),
-                     runtime_error);
+        MongodbDocument stored_document(optional);
+        EXPECT_THROW(
+            stored_document.extract_custom_attributes(stored_document.get_object("custom_attributes")),
+            runtime_error);
     }
 }
 

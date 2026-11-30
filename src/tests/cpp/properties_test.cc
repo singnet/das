@@ -110,24 +110,23 @@ TEST(PropertiesTest, Tokenization) {
     EXPECT_EQ(map2.get<unsigned int>("uint"), (unsigned int) 1);
 }
 
-TEST(PropertiesTest, InsertAndGetPair) {
+TEST(PropertiesTest, InsertAndGetDoubleArray) {
     Properties map;
-    map["stv"] = make_pair(0.89, 0.56);
-    auto stv = map.get<pair<double, double>>("stv");
-    EXPECT_TRUE(Utils::epsilon_equals(stv.first, 0.89));
-    EXPECT_TRUE(Utils::epsilon_equals(stv.second, 0.56));
+    map["stv"] = array<double, 2>{0.89, 0.56};
+    auto stv = map.get<array<double, 2>>("stv");
+    EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.89));
+    EXPECT_TRUE(Utils::epsilon_equals(stv[1], 0.56));
     EXPECT_EQ(map.to_string(), "{stv: (0.890000 0.560000)}");
 
     vector<string> tokens = map.tokenize();
-    EXPECT_EQ(tokens, vector<string>({"stv", "pair", "(0.890000 0.560000)"}));
+    EXPECT_EQ(tokens, vector<string>({"stv", "array", "(0.890000 0.560000)"}));
     Properties restored;
     restored.untokenize(tokens);
-    stv = restored.get<pair<double, double>>("stv");
-    EXPECT_TRUE(Utils::epsilon_equals(stv.first, 0.89));
-    EXPECT_TRUE(Utils::epsilon_equals(stv.second, 0.56));
+    stv = restored.get<array<double, 2>>("stv");
+    EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.89));
+    EXPECT_TRUE(Utils::epsilon_equals(stv[1], 0.56));
 
-    Properties invalid;
-    EXPECT_THROW(invalid.untokenize({"stv", "pair", "(0.89)"}), runtime_error);
-    EXPECT_THROW(invalid.untokenize({"stv", "pair", "(0.89 0.56 0.1)"}), runtime_error);
-    EXPECT_THROW(invalid.untokenize({"stv", "pair", "0.89 0.56"}), runtime_error);
+    EXPECT_THROW(Properties().untokenize({"stv", "array", "(0.89)"}), runtime_error);
+    EXPECT_THROW(Properties().untokenize({"stv", "array", "(0.89 0.56 0.1)"}), runtime_error);
+    EXPECT_THROW(Properties().untokenize({"stv", "array", "0.89 0.56"}), runtime_error);
 }

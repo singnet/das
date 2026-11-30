@@ -1,5 +1,6 @@
 #include "RedisMongoDBAPITypes.h"
 
+#include <bsoncxx/builder/basic/array.hpp>
 #include <cstring>
 
 #include "AtomDBUtils.h"
@@ -209,12 +210,9 @@ void add_custom_attributes(bsoncxx::builder::basic::document& doc, const Propert
                         custom_attributes_doc.append(bsoncxx::builder::basic::kvp(key, arg));
                     } else if constexpr (is_same_v<T, bool>) {
                         custom_attributes_doc.append(bsoncxx::builder::basic::kvp(key, arg));
-                    } else if constexpr (is_same_v<T, pair<double, double>>) {
-                        bsoncxx::builder::basic::array pair_array;
-                        pair_array.append(arg.first);
-                        pair_array.append(arg.second);
-                        custom_attributes_doc.append(
-                            bsoncxx::builder::basic::kvp(key, pair_array.extract()));
+                    } else if constexpr (is_same_v<T, std::array<double, 2>>) {
+                        custom_attributes_doc.append(bsoncxx::builder::basic::kvp(
+                            key, bsoncxx::builder::basic::make_array(arg[0], arg[1])));
                     } else {
                         // MongoDB does not support unsigned int.
                         RAISE_ERROR("MongoDB does not support custom attribute '" + key +
@@ -246,14 +244,14 @@ Properties MongodbDocument::extract_custom_attributes(const bsoncxx::v_noabi::do
                 custom_attributes[key] = value.get_bool().value;
                 break;
             case bsoncxx::v_noabi::type::k_array: {
-                auto array = value.get_array().value;
-                auto first = array.begin();
-                auto second = std::next(first);
-                if (first == array.end() || second == array.end() || std::next(second) != array.end()) {
+                auto stored = value.get_array().value;
+                if (std::distance(stored.begin(), stored.end()) != 2 ||
+                    stored[0].type() != bsoncxx::v_noabi::type::k_double ||
+                    stored[1].type() != bsoncxx::v_noabi::type::k_double) {
                     RAISE_ERROR("Custom attribute '" + key + "' must be an array of two doubles");
                 }
                 custom_attributes[key] =
-                    make_pair(first->get_double().value, second->get_double().value);
+                    std::array<double, 2>{stored[0].get_double().value, stored[1].get_double().value};
                 break;
             }
             default:
