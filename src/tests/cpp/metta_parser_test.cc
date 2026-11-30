@@ -542,7 +542,7 @@ TEST(MettaParser, Stv) {
         return pa->handle_to_atom.at(handle)->custom_attributes;
     };
     auto stv_equals = [&](const string& handle, double strength, double confidence) {
-        auto stv = attributes(handle).get<array<double, 2>>("stv");
+        auto stv = attributes(handle).get<vector<double>>("stv");
         return Utils::epsilon_equals(stv[0], strength) && Utils::epsilon_equals(stv[1], confidence);
     };
 

@@ -6,7 +6,6 @@
 
 #include <gtest/gtest.h>
 
-#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -74,7 +73,7 @@ TEST(DBLoader, Stv) {
     string human_chimp = link({node("Similarity"), node("\"human\""), node("\"chimp\"")});
 
     auto stv_equals = [&](const string& handle, double strength, double confidence) {
-        auto stv = db->get_atom(handle)->custom_attributes.get<array<double, 2>>("stv");
+        auto stv = db->get_atom(handle)->custom_attributes.get<vector<double>>("stv");
         return Utils::epsilon_equals(stv[0], strength) && Utils::epsilon_equals(stv[1], confidence);
     };
     EXPECT_TRUE(stv_equals(human_monkey, 0.75, 0.5));

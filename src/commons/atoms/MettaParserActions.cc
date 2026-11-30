@@ -1,7 +1,6 @@
 #include "MettaParserActions.h"
 
 #include <algorithm>
-#include <array>
 #include <vector>
 
 #include "Link.h"
@@ -185,9 +184,9 @@ void MettaParserActions::ensure_stv_last() {
 
 void MettaParserActions::add_stv_number(double value) {
     if (this->stv_count == 0) {
-        this->custom_attributes[MettaMapping::TRUTH_VALUE] = array<double, 2>{value, 0.0};
+        this->custom_attributes[MettaMapping::TRUTH_VALUE] = vector<double>{value, 0.0};
     } else {
-        std::get<array<double, 2>>(this->custom_attributes[MettaMapping::TRUTH_VALUE])[1] = value;
+        std::get<vector<double>>(this->custom_attributes[MettaMapping::TRUTH_VALUE])[1] = value;
     }
     this->stv_count++;
 }
