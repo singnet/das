@@ -1,6 +1,7 @@
 name: ci-probe-3338
 on:
   workflow_dispatch:
+  push:
 jobs:
   probe:
     runs-on: [self-hosted, Linux, X64, i3087probe]
