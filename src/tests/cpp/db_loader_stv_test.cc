@@ -27,7 +27,8 @@ using namespace metta;
 using namespace std;
 
 // Same steps db_loader (src/main/db_loader.cc) runs for each line of a .metta file.
-static void load_lines(shared_ptr<AtomDB> db, const vector<string>& lines) {
+static size_t load_lines(shared_ptr<AtomDB> db, const vector<string>& lines) {
+    size_t skipped = 0;
     vector<Atom*> batch;
     vector<shared_ptr<MettaParserActions>> parsed;
     set<string> handles;
@@ -45,9 +46,11 @@ static void load_lines(shared_ptr<AtomDB> db, const vector<string>& lines) {
                 batch.push_back(atom.get());
             }
         } catch (const exception&) {
+            skipped++;
         }
     }
     db->add_atoms(batch, true);
+    return skipped;
 }
 
 TEST(DBLoader, Stv) {
@@ -56,11 +59,12 @@ TEST(DBLoader, Stv) {
     ASSERT_NE(redis_mongodb, nullptr);
     redis_mongodb->drop_all();
 
-    load_lines(db,
-               {"(Similarity \"human\" \"monkey\" (stv 0.75 0.5))",
-                "(Inheritance \"human\" \"mammal\")",
-                "(OddLink (Similarity \"snake\" \"earthworm\" (stv 0.25 0.625)) (stv 1 0))",
-                "(Similarity \"human\" \"chimp\" (stv 0.75))"});
+    EXPECT_EQ(load_lines(db,
+                         {"(Similarity \"human\" \"monkey\" (stv 0.75 0.5))",
+                          "(Inheritance \"human\" \"mammal\")",
+                          "(OddLink (Similarity \"snake\" \"earthworm\" (stv 0.25 0.625)) (stv 1 0))",
+                          "(Similarity \"human\" \"chimp\" (stv 0.75))"}),
+              1u);
 
     auto node = [](const string& name) { return Node(MettaMapping::SYMBOL_NODE_TYPE, name).handle(); };
     auto link = [](const vector<string>& targets) {
