@@ -81,6 +81,7 @@ class MettaParserActions : public ParserActions {
     unsigned int stv_count;
 
     void add_stv_number(double value);
+    void ensure_stv_last();
 };
 
 }  // namespace atoms

@@ -582,7 +582,12 @@ TEST(MettaParser, Stv) {
                                      "(A b (stv 1 (C d)))",
                                      "(A b (stv 1 2) (stv 3 4))",
                                      "(A b (stv 1 2) (C d))",
-                                     "(A b (stv 1 2)) (stv 3 4)"}) {
+                                     "(A b (stv 1 2)) (stv 3 4)",
+                                     "(A b (stv 1 2) c)",
+                                     "(A b (stv 1 2) \"c\")",
+                                     "(A b (stv 1 2) 7)",
+                                     "(A b (stv 1 2) 0.5)",
+                                     "(A b (stv 1 2) $v)"}) {
         EXPECT_THROW(parse(invalid_expr), runtime_error) << invalid_expr;
     }
 }

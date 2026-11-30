@@ -40,6 +40,7 @@ void MettaParserActions::symbol(const string& name) {
             RAISE_ERROR("Invalid metta expression: AND/OR can't operate symbols.");
             return;
         }
+        this->ensure_stv_last();
         this->current_expression_size++;
         auto node = make_shared<Node>(MettaMapping::SYMBOL_NODE_TYPE, name);
         this->handle_to_atom[node->handle()] = node;
@@ -50,6 +51,7 @@ void MettaParserActions::symbol(const string& name) {
 
 void MettaParserActions::variable(const string& value) {
     ParserActions::variable(value);
+    this->ensure_stv_last();
     this->current_expression_size++;
     auto variable = make_shared<UntypedVariable>(value);
     this->handle_to_atom[variable->handle()] = variable;
@@ -63,6 +65,7 @@ void MettaParserActions::literal(const string& value) {
         RAISE_ERROR("Invalid metta expression: AND/OR can't operate literals.");
         return;
     }
+    this->ensure_stv_last();
     this->current_expression_size++;
     auto node = make_shared<Node>(MettaMapping::SYMBOL_NODE_TYPE, value);
     this->handle_to_atom[node->handle()] = node;
@@ -78,6 +81,7 @@ void MettaParserActions::literal(int value) {
     } else if (this->current_expression_type == STV) {
         this->add_stv_number(static_cast<double>(value));
     } else {
+        this->ensure_stv_last();
         this->current_expression_size++;
         auto node = make_shared<Node>(MettaMapping::SYMBOL_NODE_TYPE, std::to_string(value));
         this->handle_to_atom[node->handle()] = node;
@@ -94,6 +98,7 @@ void MettaParserActions::literal(float value) {
     } else if (this->current_expression_type == STV) {
         this->add_stv_number(static_cast<double>(value));
     } else {
+        this->ensure_stv_last();
         this->current_expression_size++;
         auto node = make_shared<Node>(MettaMapping::SYMBOL_NODE_TYPE, std::to_string(value));
         this->handle_to_atom[node->handle()] = node;
@@ -104,11 +109,7 @@ void MettaParserActions::literal(float value) {
 
 void MettaParserActions::expression_begin() {
     ParserActions::expression_begin();
-    // A link has at most one (stv strength confidence), and no expression may follow it.
-    // Otherwise the truth value would be assigned to the following expression.
-    if (this->custom_attributes.find(MettaMapping::TRUTH_VALUE) != this->custom_attributes.end()) {
-        RAISE_ERROR("Invalid stv: truth-value must be the last expression of the link");
-    }
+    this->ensure_stv_last();
     this->expression_size_stack.push(this->current_expression_size);
     this->expression_type_stack.push(this->current_expression_type);
     this->current_expression_size = 0;
@@ -174,6 +175,13 @@ void MettaParserActions::expression_end(bool toplevel, const string& metta_strin
 
 // -------------------------------------------------------------------------------------------------
 // Private methods
+
+// (stv strength confidence) must be the last element of the link.
+void MettaParserActions::ensure_stv_last() {
+    if (this->custom_attributes.find(MettaMapping::TRUTH_VALUE) != this->custom_attributes.end()) {
+        RAISE_ERROR("Invalid stv: truth-value must be the last element of the link");
+    }
+}
 
 void MettaParserActions::add_stv_number(double value) {
     if (this->stv_count == 0) {
