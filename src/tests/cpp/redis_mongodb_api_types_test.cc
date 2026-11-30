@@ -136,7 +136,7 @@ TEST(RedisMongoDBCustomAttributes, Stv) {
     Node similarity("Symbol", "Similarity");
     Node human("Symbol", "\"human\"");
     Properties attributes;
-    attributes["stv"] = array<double, 2>{0.25, 0.5};
+    attributes["stv"] = vector<double>{0.25, 0.5};
     attributes["name"] = string("human");
     attributes["count"] = 7L;
     attributes["weight"] = 0.75;
@@ -147,7 +147,8 @@ TEST(RedisMongoDBCustomAttributes, Stv) {
     MongodbDocument document(&link, "", {}, false);
     auto extracted = document.extract_custom_attributes(document.get_object("custom_attributes"));
     EXPECT_EQ(extracted.size(), attributes.size());
-    auto stv = extracted.get<array<double, 2>>("stv");
+    auto stv = extracted.get<vector<double>>("stv");
+    ASSERT_EQ(stv.size(), 2u);
     EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.25));
     EXPECT_TRUE(Utils::epsilon_equals(stv[1], 0.5));
     EXPECT_EQ(extracted.get<string>("name"), "human");
@@ -165,10 +166,24 @@ TEST(RedisMongoDBCustomAttributes, Stv) {
         auto stored = make_document(kvp("custom_attributes", make_document(kvp("stv", stv.extract()))));
         bsoncxx::v_noabi::stdx::optional<bsoncxx::v_noabi::document::value> optional(std::move(stored));
         MongodbDocument stored_document(optional);
-        EXPECT_THROW(
-            stored_document.extract_custom_attributes(stored_document.get_object("custom_attributes")),
-            runtime_error);
+        auto extracted_values =
+            stored_document.extract_custom_attributes(stored_document.get_object("custom_attributes"))
+                .get<vector<double>>("stv");
+        ASSERT_EQ(extracted_values.size(), values.size());
+        for (unsigned int i = 0; i < values.size(); ++i) {
+            EXPECT_TRUE(Utils::epsilon_equals(extracted_values[i], values[i]));
+        }
     }
+
+    bsoncxx::builder::basic::array not_doubles;
+    not_doubles.append("x");
+    auto stored =
+        make_document(kvp("custom_attributes", make_document(kvp("stv", not_doubles.extract()))));
+    bsoncxx::v_noabi::stdx::optional<bsoncxx::v_noabi::document::value> optional(std::move(stored));
+    MongodbDocument not_doubles_document(optional);
+    EXPECT_THROW(not_doubles_document.extract_custom_attributes(
+                     not_doubles_document.get_object("custom_attributes")),
+                 runtime_error);
 }
 
 int main(int argc, char** argv) {
