@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -18,7 +17,7 @@ namespace commons {
 class Properties;
 
 using PropertyValue =
-    variant<string, long, unsigned int, double, bool, shared_ptr<Properties>, array<double, 2>>;
+    variant<string, long, unsigned int, double, bool, shared_ptr<Properties>, vector<double>>;
 
 /**
  * @brief A specialization of std::unordered_map using string as key and
@@ -152,8 +151,13 @@ class Properties : public unordered_map<string, PropertyValue> {
                 result += *boolean ? "true" : "false";
             } else if (auto nested = std::get_if<shared_ptr<Properties>>(&value)) {
                 result += (*nested)->to_string();
-            } else if (auto values = std::get_if<array<double, 2>>(&value)) {
-                result += "(" + std::to_string((*values)[0]) + " " + std::to_string((*values)[1]) + ")";
+            } else if (auto values = std::get_if<vector<double>>(&value)) {
+                result += "(";
+                for (unsigned int i = 0; i < values->size(); ++i) {
+                    if (i != 0) result += " ";
+                    result += std::to_string((*values)[i]);
+                }
+                result += ")";
             } else {
                 result += "unknown_type";
             }
@@ -208,10 +212,14 @@ class Properties : public unordered_map<string, PropertyValue> {
                 } else if (std::get_if<shared_ptr<Properties>>(&value)) {
                     result.push_back("object");
                     result.push_back("");  // nested not serialized in tokenize; use to_string for debug
-                } else if (auto values = std::get_if<array<double, 2>>(&value)) {
-                    result.push_back("array");
-                    result.push_back("(" + std::to_string((*values)[0]) + " " +
-                                     std::to_string((*values)[1]) + ")");
+                } else if (auto values = std::get_if<vector<double>>(&value)) {
+                    result.push_back("vector");
+                    string text = "(";
+                    for (unsigned int i = 0; i < values->size(); ++i) {
+                        if (i != 0) text += " ";
+                        text += std::to_string((*values)[i]);
+                    }
+                    result.push_back(text + ")");
                 }
             }
         }
@@ -247,15 +255,18 @@ class Properties : public unordered_map<string, PropertyValue> {
                     } else {
                         RAISE_ERROR("Invalid 'bool' string value: " + value);
                     }
-                } else if (type == "array") {
+                } else if (type == "vector") {
                     if (value.size() < 2 || value.front() != '(' || value.back() != ')') {
-                        RAISE_ERROR("Invalid 'array' string value: " + value);
+                        RAISE_ERROR("Invalid 'vector' string value: " + value);
                     }
-                    auto parts = Utils::split(value.substr(1, value.size() - 2), ' ');
-                    if (parts.size() != 2) {
-                        RAISE_ERROR("Invalid 'array' string value: " + value);
+                    vector<double> values;
+                    string body = value.substr(1, value.size() - 2);
+                    if (!body.empty()) {
+                        for (const string& part : Utils::split(body, ' ')) {
+                            values.push_back(stod(part));
+                        }
                     }
-                    (*this)[key] = array<double, 2>{stod(parts[0]), stod(parts[1])};
+                    (*this)[key] = values;
                 } else {
                     RAISE_ERROR("Invalid token type: " + type);
                 }

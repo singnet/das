@@ -210,9 +210,11 @@ void add_custom_attributes(bsoncxx::builder::basic::document& doc, const Propert
                         custom_attributes_doc.append(bsoncxx::builder::basic::kvp(key, arg));
                     } else if constexpr (is_same_v<T, bool>) {
                         custom_attributes_doc.append(bsoncxx::builder::basic::kvp(key, arg));
-                    } else if constexpr (is_same_v<T, std::array<double, 2>>) {
-                        custom_attributes_doc.append(bsoncxx::builder::basic::kvp(
-                            key, bsoncxx::builder::basic::make_array(arg[0], arg[1])));
+                    } else if constexpr (is_same_v<T, vector<double>>) {
+                        bsoncxx::builder::basic::array values;
+                        for (double number : arg) values.append(number);
+                        custom_attributes_doc.append(
+                            bsoncxx::builder::basic::kvp(key, values.extract()));
                     } else {
                         // MongoDB does not support unsigned int.
                         RAISE_ERROR("MongoDB does not support custom attribute '" + key +
@@ -244,14 +246,14 @@ Properties MongodbDocument::extract_custom_attributes(const bsoncxx::v_noabi::do
                 custom_attributes[key] = value.get_bool().value;
                 break;
             case bsoncxx::v_noabi::type::k_array: {
-                auto stored = value.get_array().value;
-                if (std::distance(stored.begin(), stored.end()) != 2 ||
-                    stored[0].type() != bsoncxx::v_noabi::type::k_double ||
-                    stored[1].type() != bsoncxx::v_noabi::type::k_double) {
-                    RAISE_ERROR("Custom attribute '" + key + "' must be an array of two doubles");
+                vector<double> values;
+                for (auto element : value.get_array().value) {
+                    if (element.type() != bsoncxx::v_noabi::type::k_double) {
+                        RAISE_ERROR("Custom attribute '" + key + "' must be an array of doubles");
+                    }
+                    values.push_back(element.get_double().value);
                 }
-                custom_attributes[key] =
-                    std::array<double, 2>{stored[0].get_double().value, stored[1].get_double().value};
+                custom_attributes[key] = values;
                 break;
             }
             default:
