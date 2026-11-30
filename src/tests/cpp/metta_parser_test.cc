@@ -546,8 +546,6 @@ TEST(MettaParser, Stv) {
         return Utils::epsilon_equals(stv[0], strength) && Utils::epsilon_equals(stv[1], confidence);
     };
 
-    // The truth value is an attribute: it is neither a target nor a node, it keeps the handle the
-    // link would have without it, and neither the outer link nor the sibling link inherits it.
     string expression =
         "(OddLink (Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (Inheritance \"snake\" "
         "\"reptile\"))";
@@ -563,12 +561,10 @@ TEST(MettaParser, Stv) {
     EXPECT_TRUE(attributes(inheritance).empty());
     EXPECT_TRUE(attributes(odd_link).empty());
 
-    // Nested links keep their own truth value; integers are accepted.
     EXPECT_FALSE(parse("(OddLink (Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (stv 1 0))"));
     EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
     EXPECT_TRUE(stv_equals(odd_similarity, 1.0, 0.0));
 
-    // The truth value doesn't leak to the next toplevel expression of the same input.
     EXPECT_FALSE(parse(
         "(Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (Inheritance \"snake\" \"reptile\")"));
     EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
