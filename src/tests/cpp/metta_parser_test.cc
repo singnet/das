@@ -533,38 +533,60 @@ TEST(MettaParser, Stv) {
     string odd_link = link({node("OddLink"), similarity, inheritance});
     string odd_similarity = link({node("OddLink"), similarity});
 
-    // The truth value is an attribute: the link keeps the handle it would have without it,
-    // and neither the outer link nor the sibling link inherits it.
-    auto pa = make_shared<MettaParserActions>();
-    auto stv = [&pa](const string& handle) {
-        return pa->handle_to_atom.at(handle)->custom_attributes.get<pair<double, double>>("stv");
+    shared_ptr<MettaParserActions> pa;
+    auto parse = [&pa](const string& expression) {
+        pa = make_shared<MettaParserActions>();
+        return MettaParser(expression, pa).parse(true);
     };
-    MettaParser parser(
+    auto attributes = [&pa](const string& handle) {
+        return pa->handle_to_atom.at(handle)->custom_attributes;
+    };
+    auto stv_equals = [&](const string& handle, double strength, double confidence) {
+        auto stv = attributes(handle).get<array<double, 2>>("stv");
+        return Utils::epsilon_equals(stv[0], strength) && Utils::epsilon_equals(stv[1], confidence);
+    };
+
+    // The truth value is an attribute: it is neither a target nor a node, it keeps the handle the
+    // link would have without it, and neither the outer link nor the sibling link inherits it.
+    string expression =
         "(OddLink (Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (Inheritance \"snake\" "
-        "\"reptile\"))",
-        pa);
-    EXPECT_FALSE(parser.parse(true));
-    EXPECT_EQ(stv(similarity), make_pair(0.25, 0.5));
-    EXPECT_TRUE(pa->handle_to_atom.at(inheritance)->custom_attributes.empty());
-    EXPECT_TRUE(pa->handle_to_atom.at(odd_link)->custom_attributes.empty());
+        "\"reptile\"))";
+    EXPECT_FALSE(parse(expression));
+    EXPECT_EQ(pa->handle_to_atom.size(), 9u);
+    EXPECT_EQ(pa->handle_to_atom.count(node("stv")), 0u);
+    EXPECT_EQ(pa->metta_expression_handle, odd_link);
+    EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
+    EXPECT_EQ(attributes(similarity).size(), 1u);
+    EXPECT_EQ(dynamic_pointer_cast<Link>(pa->handle_to_atom.at(similarity))->targets.size(), 3u);
+    EXPECT_EQ(pa->handle_to_metta_expression.at(similarity),
+              "(Similarity \"earthworm\" \"snake\" (stv 0.25 0.5))");
+    EXPECT_TRUE(attributes(inheritance).empty());
+    EXPECT_TRUE(attributes(odd_link).empty());
 
     // Nested links keep their own truth value; integers are accepted.
-    pa = make_shared<MettaParserActions>();
-    parser = MettaParser("(OddLink (Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (stv 1 0))", pa);
-    EXPECT_FALSE(parser.parse(true));
-    EXPECT_EQ(stv(similarity), make_pair(0.25, 0.5));
-    EXPECT_EQ(stv(odd_similarity), make_pair(1.0, 0.0));
+    EXPECT_FALSE(parse("(OddLink (Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (stv 1 0))"));
+    EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
+    EXPECT_TRUE(stv_equals(odd_similarity, 1.0, 0.0));
 
-    for (const char* invalid : {"(A b (stv 1))",
-                                "(A b (stv 1 2 3))",
-                                "(A b (stv \"1\" 2))",
-                                "(A b (stv c 1))",
-                                "(A b (stv $v 1))",
-                                "(A b (stv 1 (C d)))",
-                                "(A b (stv 1 2) (stv 3 4))",
-                                "(A b (stv 1 2) (C d))"}) {
-        pa = make_shared<MettaParserActions>();
-        parser = MettaParser(invalid, pa);
-        EXPECT_THROW(parser.parse(true), runtime_error) << invalid;
+    // The truth value doesn't leak to the next toplevel expression of the same input.
+    EXPECT_FALSE(parse(
+        "(Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (Inheritance \"snake\" \"reptile\")"));
+    EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
+    EXPECT_TRUE(attributes(inheritance).empty());
+
+    EXPECT_FALSE(parse("(Similarity \"earthworm\" \"snake\" (stv -0.75 0.125))"));
+    EXPECT_TRUE(stv_equals(similarity, -0.75, 0.125));
+
+    for (const char* invalid_expr : {"(A b (stv))",
+                                     "(A b (stv 1))",
+                                     "(A b (stv 1 2 3))",
+                                     "(A b (stv \"1\" 2))",
+                                     "(A b (stv c 1))",
+                                     "(A b (stv $v 1))",
+                                     "(A b (stv 1 (C d)))",
+                                     "(A b (stv 1 2) (stv 3 4))",
+                                     "(A b (stv 1 2) (C d))",
+                                     "(A b (stv 1 2)) (stv 3 4)"}) {
+        EXPECT_THROW(parse(invalid_expr), runtime_error) << invalid_expr;
     }
 }
