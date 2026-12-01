@@ -32,6 +32,10 @@ void MettaParserActions::symbol(const string& name) {
             this->current_expression_type = OR;
         }
     } else if (name == MettaMapping::TRUTH_VALUE) {
+        if (this->current_expression_type == STV) {
+            RAISE_ERROR("Invalid stv: only one truth-value is allowed per expression");
+            return;
+        }
         this->current_expression_type = STV;
         this->stv_count = 0;
     } else {
@@ -151,7 +155,8 @@ void MettaParserActions::expression_end(bool toplevel, const string& metta_strin
         return;
     } else if (this->current_expression_type == STV) {
         // A truth value only exists inside a link, and anything other than a number increments arity.
-        if (toplevel || (this->stv_count != 2) || (arity != 0)) {
+        if (toplevel || (this->stv_count != 2) || (arity != 0) ||
+            (this->expression_type_stack.top() != LINK)) {
             RAISE_ERROR("Invalid stv: expected exactly 2 numbers inside a link");
         }
         this->current_expression_size = this->expression_size_stack.top();
