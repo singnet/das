@@ -522,3 +522,76 @@ TEST(MettaParser, Atoms_MettaParserActions) {
     EXPECT_EQ(pa->handle_to_metta_expression[predicate_link->handle()], "(PREDICATE \"is_animal\")");
     EXPECT_EQ(pa->handle_to_metta_expression[concept_link->handle()], "(CONCEPT \"human\")");
 }
+
+TEST(MettaParser, Stv) {
+    auto node = [](const string& name) { return Node(MettaMapping::SYMBOL_NODE_TYPE, name).handle(); };
+    auto link = [](const vector<string>& targets) {
+        return Link(MettaMapping::EXPRESSION_LINK_TYPE, targets).handle();
+    };
+    string similarity = link({node("Similarity"), node("\"earthworm\""), node("\"snake\"")});
+    string inheritance = link({node("Inheritance"), node("\"snake\""), node("\"reptile\"")});
+    string odd_link = link({node("OddLink"), similarity, inheritance});
+    string odd_similarity = link({node("OddLink"), similarity});
+
+    shared_ptr<MettaParserActions> pa;
+    auto parse = [&pa](const string& expression) {
+        pa = make_shared<MettaParserActions>();
+        return MettaParser(expression, pa).parse(true);
+    };
+    auto attributes = [&pa](const string& handle) {
+        return pa->handle_to_atom.at(handle)->custom_attributes;
+    };
+    auto stv_equals = [&](const string& handle, double strength, double confidence) {
+        auto stv = attributes(handle).get<vector<double>>("stv");
+        return Utils::epsilon_equals(stv[0], strength) && Utils::epsilon_equals(stv[1], confidence);
+    };
+
+    string expression =
+        "(OddLink (Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (Inheritance \"snake\" "
+        "\"reptile\"))";
+    EXPECT_FALSE(parse(expression));
+    EXPECT_EQ(pa->handle_to_atom.size(), 9u);
+    EXPECT_EQ(pa->handle_to_atom.count(node("stv")), 0u);
+    EXPECT_EQ(pa->metta_expression_handle, odd_link);
+    EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
+    EXPECT_EQ(attributes(similarity).size(), 1u);
+    EXPECT_EQ(dynamic_pointer_cast<Link>(pa->handle_to_atom.at(similarity))->targets.size(), 3u);
+    EXPECT_EQ(pa->handle_to_metta_expression.at(similarity),
+              "(Similarity \"earthworm\" \"snake\" (stv 0.25 0.5))");
+    EXPECT_TRUE(attributes(inheritance).empty());
+    EXPECT_TRUE(attributes(odd_link).empty());
+
+    EXPECT_FALSE(parse("(OddLink (Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (stv 1 0))"));
+    EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
+    EXPECT_TRUE(stv_equals(odd_similarity, 1.0, 0.0));
+
+    EXPECT_FALSE(parse(
+        "(Similarity \"earthworm\" \"snake\" (stv 0.25 0.5)) (Inheritance \"snake\" \"reptile\")"));
+    EXPECT_TRUE(stv_equals(similarity, 0.25, 0.5));
+    EXPECT_TRUE(attributes(inheritance).empty());
+
+    EXPECT_FALSE(parse("(Similarity \"earthworm\" \"snake\" (stv -0.75 0.125))"));
+    EXPECT_TRUE(stv_equals(similarity, -0.75, 0.125));
+
+    for (const char* invalid_expr : {"(A b (stv))",
+                                     "(A b (stv 1))",
+                                     "(A b (stv 1 2 3))",
+                                     "(A b (stv \"1\" 2))",
+                                     "(A b (stv c 1))",
+                                     "(A b (stv $v 1))",
+                                     "(A b (stv 1 (C d)))",
+                                     "(A b (stv 1 2) (stv 3 4))",
+                                     "(A b (stv 1 2) (C d))",
+                                     "(A b (stv 1 2)) (stv 3 4)",
+                                     "(A b (stv 1 2) c)",
+                                     "(A b (stv 1 2) \"c\")",
+                                     "(A b (stv 1 2) 7)",
+                                     "(A b (stv 1 2) 0.5)",
+                                     "(A b (stv 1 2) $v)",
+                                     "(A b (stv 1 stv 0 1))",
+                                     "(A b (stv (stv 1 0)))",
+                                     "(A b (stv 1 and stv 0 1))",
+                                     "(X ((stv 1 2) stv 3 4))"}) {
+        EXPECT_THROW(parse(invalid_expr), runtime_error) << invalid_expr;
+    }
+}
