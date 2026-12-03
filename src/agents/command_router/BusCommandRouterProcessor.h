@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
 
@@ -13,6 +14,7 @@
 #include "ServiceBus.h"
 
 using namespace std;
+using json = nlohmann::json;
 using namespace service_bus;
 using namespace agents;
 using namespace query_engine;
