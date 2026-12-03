@@ -81,6 +81,5 @@ string command_router::add_metta_expression(AtomDB& db,
 }
 
 string command_router::metta_expression_root_handle(const string& expression) {
-    shared_ptr<MettaParserActions> actions = parse_metta_atoms(expression);
-    return root_handle(*actions);
+    return root_handle(*parse_metta_atoms(expression));
 }

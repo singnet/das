@@ -272,8 +272,6 @@ Required arguments:
             Use name for a node or targets for a link, not both.
             Each target is a handle or a nested node/link object (same shape, any depth).
             metta cannot be combined with name or targets.
-            Optional is_toplevel (node default false, top-level link default true,
-            nested atoms default false).
             Any other field is stored as a custom attribute of that atom
             (the expression atom, for MeTTa).
             A MeTTa expression is inserted with the Symbol nodes it mentions.

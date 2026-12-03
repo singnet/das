@@ -672,11 +672,11 @@ TEST(BusCommandRouterProcessorTest, http_add_and_delete_atom) {
 
     const string handle = router_processor->execute_atomdb_cmd("add_atom", add_proxy->get_args()[1]);
     EXPECT_FALSE(handle.empty());
-    auto stored = AtomDBSingleton::get_instance()->get_atom(handle);
-    ASSERT_NE(stored, nullptr);
-    EXPECT_EQ(stored->custom_attributes.get<string>("custom_attribute"), "probe");
-    EXPECT_DOUBLE_EQ(stored->custom_attributes.get<double>("custom_attribute_number"), 0.4);
-    EXPECT_FALSE(stored->is_toplevel);
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_EQ(atom->custom_attributes.get<string>("custom_attribute"), "probe");
+    EXPECT_DOUBLE_EQ(atom->custom_attributes.get<double>("custom_attribute_number"), 0.4);
+    EXPECT_FALSE(atom->is_toplevel);
 
     auto delete_proxy = HttpCommandProxyFactory::create(
         HttpCommandProxyFactory::DELETE_ATOM, {{"delete_atom", {{"handle", handle}}}}, error);
@@ -723,8 +723,8 @@ TEST(BusCommandRouterProcessorTest, http_add_nested_link) {
     ASSERT_NE(add_proxy, nullptr) << error;
 
     const string handle = router_processor->execute_atomdb_cmd("add_atom", add_proxy->get_args()[1]);
-    auto stored = AtomDBSingleton::get_instance()->get_atom(handle);
-    auto link = std::dynamic_pointer_cast<atoms::Link>(stored);
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    auto link = std::dynamic_pointer_cast<atoms::Link>(atom);
     ASSERT_NE(link, nullptr);
     ASSERT_EQ(link->targets.size(), 3u);
     EXPECT_TRUE(link->is_toplevel);
