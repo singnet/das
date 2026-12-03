@@ -286,70 +286,81 @@ bool require_nonempty_string(
     return true;
 }
 
+bool validate_add_atom_spec(const json& spec, const string& path, string& error_message) {
+    if (!spec.is_object()) {
+        error_message = path + " must be an object";
+        return false;
+    }
+
+    const bool has_name = spec.contains("name");
+    const bool has_targets = spec.contains("targets");
+
+    if (spec.contains("metta")) {
+        if (has_name || has_targets) {
+            error_message = path + ".metta cannot be combined with name or targets";
+            return false;
+        }
+        if (!spec["metta"].is_string() || spec["metta"].get_ref<const string&>().empty()) {
+            error_message = path + ".metta must be a non-empty string";
+            return false;
+        }
+    } else {
+        if (!spec.contains("atom_type") || !spec["atom_type"].is_string() ||
+            spec["atom_type"].get_ref<const string&>().empty()) {
+            error_message = path + ".atom_type must be a non-empty string";
+            return false;
+        }
+        if (spec.contains("is_toplevel") && !spec["is_toplevel"].is_boolean()) {
+            error_message = path + ".is_toplevel must be a bool";
+            return false;
+        }
+        if (has_name && has_targets) {
+            error_message = path + " cannot combine name and targets";
+            return false;
+        }
+        if (has_name) {
+            if (!spec["name"].is_string() || spec["name"].get_ref<const string&>().empty()) {
+                error_message = path + ".name must be a non-empty string";
+                return false;
+            }
+        } else {
+            if (!has_targets || !spec["targets"].is_array() || spec["targets"].empty()) {
+                error_message = has_targets
+                                    ? path + ".targets must be a non-empty array of handles or atoms"
+                                    : path + " requires either name (for node) or targets (for link)";
+                return false;
+            }
+            for (const auto& target : spec["targets"]) {
+                if (target.is_string()) {
+                    if (target.get_ref<const string&>().empty()) {
+                        error_message =
+                            path + ".targets entries must be non-empty handles or atom objects";
+                        return false;
+                    }
+                } else if (target.is_object()) {
+                    if (!validate_add_atom_spec(target, path + ".targets", error_message)) {
+                        return false;
+                    }
+                } else {
+                    error_message = path + ".targets entries must be non-empty handles or atom objects";
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
 bool parse_add_atom_arg(const json& params, string& add_atom_arg, string& error_message) {
     if (!params.contains("add_atom") || !params["add_atom"].is_object()) {
         error_message = "params.add_atom must be an object";
         return false;
     }
-    const json& atom = params["add_atom"];
-    if (atom.contains("metta")) {
-        if (atom.contains("kind") || atom.contains("atom_type") || atom.contains("name") ||
-            atom.contains("targets")) {
-            error_message =
-                "params.add_atom.metta cannot be combined with kind, atom_type, name, or targets";
-            return false;
-        }
-        string metta;
-        if (!require_nonempty_string(atom, "metta", "params.add_atom.metta", metta, error_message)) {
-            return false;
-        }
-        add_atom_arg = json({{"metta", metta}}).dump();
-        return true;
-    }
-    string kind;
-    if (!require_nonempty_string(atom, "kind", "params.add_atom.kind", kind, error_message)) {
+    if (!validate_add_atom_spec(params["add_atom"], "params.add_atom", error_message)) {
         return false;
     }
-    if (kind != "node" && kind != "link") {
-        error_message = "params.add_atom.kind must be \"node\" or \"link\"";
-        return false;
-    }
-    string atom_type;
-    if (!require_nonempty_string(
-            atom, "atom_type", "params.add_atom.atom_type", atom_type, error_message)) {
-        return false;
-    }
-    if (atom.contains("is_toplevel") && !atom["is_toplevel"].is_boolean()) {
-        error_message = "params.add_atom.is_toplevel must be a bool";
-        return false;
-    }
-
-    json spec = {{"kind", kind}, {"atom_type", atom_type}};
-    if (atom.contains("is_toplevel")) {
-        spec["is_toplevel"] = atom["is_toplevel"].get<bool>();
-    }
-    if (kind == "node") {
-        string name;
-        if (!require_nonempty_string(atom, "name", "params.add_atom.name", name, error_message)) {
-            return false;
-        }
-        spec["name"] = name;
-    } else {
-        if (!atom.contains("targets") || !atom["targets"].is_array() || atom["targets"].empty()) {
-            error_message = "params.add_atom.targets must be a non-empty array of strings";
-            return false;
-        }
-        json targets = json::array();
-        for (const auto& target : atom["targets"]) {
-            if (!target.is_string() || target.get_ref<const string&>().empty()) {
-                error_message = "params.add_atom.targets entries must be non-empty strings";
-                return false;
-            }
-            targets.push_back(target.get<string>());
-        }
-        spec["targets"] = std::move(targets);
-    }
-    add_atom_arg = spec.dump();
+    add_atom_arg = params["add_atom"].dump();
     return true;
 }
 

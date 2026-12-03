@@ -61,6 +61,10 @@ class BusCommandRouterProcessor : public BusCommandProcessor {
     void handle_add_atom(shared_ptr<BusCommandRouterProxy> proxy, const string& arg);
     void handle_delete_atom(shared_ptr<BusCommandRouterProxy> proxy, const string& arg);
     string add_atom(const string& arg);
+    string add_atom_recursive(atomdb::AtomDB& db,
+                              const json& spec,
+                              const string& path,
+                              bool toplevel = true);
     string delete_atom(const string& arg);
 
     void forward_to_service(shared_ptr<BusCommandRouterProxy> router_proxy,

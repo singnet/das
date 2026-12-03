@@ -266,10 +266,16 @@ Required arguments:
              (lc and_two_predicates))
 
         add_atom  ARG: a JSON object.
-            node: {"kind":"node","atom_type":"Symbol","name":"\"human\""}
-            link: {"kind":"link","atom_type":"Expression","targets":["<handle>","<handle>"],"is_toplevel":true}
+            node: {"atom_type":"Symbol","name":"\"human\""}
+            link: {"atom_type":"Expression","targets":["<handle>",{"atom_type":"Symbol","name":"\"human\""}]}
             metta: {"metta":"(Similarity \"human\" \"monkey\")"}
-            Optional is_toplevel (node default false, link default true).
+            Use name for a node or targets for a link, not both.
+            Each target is a handle or a nested node/link object (same shape, any depth).
+            metta cannot be combined with name or targets.
+            Optional is_toplevel (node default false, top-level link default true,
+            nested atoms default false).
+            Any other field is stored as a custom attribute of that atom
+            (the expression atom, for MeTTa).
             A MeTTa expression is inserted with the Symbol nodes it mentions.
             The reply is the new atom handle (the expression, for MeTTa).
 

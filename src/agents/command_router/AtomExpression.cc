@@ -65,14 +65,20 @@ void add_parsed_atom(const shared_ptr<Atom>& atom,
 
 }  // namespace
 
-string command_router::add_metta_expression(AtomDB& db, const string& expression) {
-    auto actions = parse_metta_atoms(expression);
-    const string handle = root_handle(*actions);
+string command_router::add_metta_expression(AtomDB& db,
+                                            const string& expression,
+                                            const Properties& custom_attributes) {
+    const string handle = metta_expression_root_handle(expression);
+    auto atom = actions->handle_to_atom.at(handle);
+    for (const auto& [key, value] : custom_attributes) {
+        atom->custom_attributes[key] = value;
+    }
     set<string> added;
-    add_parsed_atom(actions->handle_to_atom.at(handle), *actions, db, added);
+    add_parsed_atom(atom, *actions, db, added);
     return handle;
 }
 
 string command_router::metta_expression_root_handle(const string& expression) {
-    return root_handle(*parse_metta_atoms(expression));
+    shared_ptr<MettaParserActions> actions = parse_metta_atoms(expression);
+    return root_handle(*actions);
 }
