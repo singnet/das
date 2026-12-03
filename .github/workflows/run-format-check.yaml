@@ -6,10 +6,7 @@ on:
 
 jobs:
   format-check:
-    runs-on:
-      - self-hosted-withcache
-      - amd64
-      - ${{ github.actor }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4

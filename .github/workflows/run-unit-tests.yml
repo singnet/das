@@ -2,24 +2,11 @@ name: Unit Tests
 
 on:
   workflow_dispatch:
-    inputs:
-      runner:
-        description: Choose a runner tag to run this workflow (e.g self-hosted, ubuntu-latest)
-        required: true
-        type: string
   workflow_call:
-    inputs:
-      runner:
-        required: true
-        type: string
 
 jobs:
   unit-tests:
-    runs-on:
-      - self-hosted
-      - amd64
-      - ${{ inputs.runner }}
-      - ${{ github.actor }}
+    runs-on: ubuntu-latest
     env:
       DAS_REDIS_HOSTNAME: localhost
       DAS_REDIS_PORT: 40020
@@ -33,27 +20,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |-
-          sudo apt -y update
-          sudo apt -y install build-essential wget
-          sudo bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash"
-          sudo apt -y install das-toolbox
-          sudo das-cli update-version --version ${{ vars.DAS_CLI_VERSION }}
-          das-cli --version
-
       - name: Download Knowledge Base
         run: curl https://raw.githubusercontent.com/singnet/das-toolbox/refs/heads/master/das-cli/src/examples/data/animals.metta -o /tmp/animals.metta
 
-      - name: Setting das-cli configuration
-        run: |-
-          das-cli config set --file "${GITHUB_WORKSPACE}/config/das.json"
-
-      - name: Starting Redis and MongoDB
-        run: das-cli db restart
-
       - name: Setup bazel
         run: .github/scripts/setup_bazel.sh --toolchain-cache-dir "$HOME/.cache/das/toolchain"
+
+      - name: Starting Redis and MongoDB
+        run: .github/scripts/start_redis_mongo.sh
 
       - name: Build db_loader and attention broker
         working-directory: ./src
