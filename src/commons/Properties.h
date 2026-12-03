@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -15,7 +16,8 @@ namespace commons {
 
 class Properties;
 
-using PropertyValue = variant<string, long, unsigned int, double, bool, shared_ptr<Properties>>;
+using PropertyValue =
+    variant<string, long, unsigned int, double, bool, shared_ptr<Properties>, vector<double>>;
 
 /**
  * @brief A specialization of std::unordered_map using string as key and
@@ -149,6 +151,15 @@ class Properties : public unordered_map<string, PropertyValue> {
                 result += *boolean ? "true" : "false";
             } else if (auto nested = std::get_if<shared_ptr<Properties>>(&value)) {
                 result += (*nested)->to_string();
+            } else if (auto values = std::get_if<vector<double>>(&value)) {
+                result += "(";
+                for (unsigned int i = 0; i < values->size(); ++i) {
+                    if (i != 0) result += " ";
+                    result += std::to_string((*values)[i]);
+                }
+                result += ")";
+            } else {
+                result += "unknown_type";
             }
             result += ", ";
             empty_flag = false;
@@ -201,6 +212,14 @@ class Properties : public unordered_map<string, PropertyValue> {
                 } else if (std::get_if<shared_ptr<Properties>>(&value)) {
                     result.push_back("object");
                     result.push_back("");  // nested not serialized in tokenize; use to_string for debug
+                } else if (auto values = std::get_if<vector<double>>(&value)) {
+                    result.push_back("vector");
+                    string text = "(";
+                    for (unsigned int i = 0; i < values->size(); ++i) {
+                        if (i != 0) text += " ";
+                        text += std::to_string((*values)[i]);
+                    }
+                    result.push_back(text + ")");
                 }
             }
         }
@@ -236,6 +255,18 @@ class Properties : public unordered_map<string, PropertyValue> {
                     } else {
                         RAISE_ERROR("Invalid 'bool' string value: " + value);
                     }
+                } else if (type == "vector") {
+                    if (value.size() < 2 || value.front() != '(' || value.back() != ')') {
+                        RAISE_ERROR("Invalid 'vector' string value: " + value);
+                    }
+                    vector<double> values;
+                    string body = value.substr(1, value.size() - 2);
+                    if (!body.empty()) {
+                        for (const string& part : Utils::split(body, ' ')) {
+                            values.push_back(stod(part));
+                        }
+                    }
+                    (*this)[key] = values;
                 } else {
                     RAISE_ERROR("Invalid token type: " + type);
                 }

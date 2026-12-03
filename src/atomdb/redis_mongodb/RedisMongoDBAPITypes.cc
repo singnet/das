@@ -1,5 +1,6 @@
 #include "RedisMongoDBAPITypes.h"
 
+#include <bsoncxx/builder/basic/array.hpp>
 #include <cstring>
 
 #include "AtomDBUtils.h"
@@ -209,6 +210,11 @@ void add_custom_attributes(bsoncxx::builder::basic::document& doc, const Propert
                         custom_attributes_doc.append(bsoncxx::builder::basic::kvp(key, arg));
                     } else if constexpr (is_same_v<T, bool>) {
                         custom_attributes_doc.append(bsoncxx::builder::basic::kvp(key, arg));
+                    } else if constexpr (is_same_v<T, vector<double>>) {
+                        bsoncxx::builder::basic::array values;
+                        for (double number : arg) values.append(number);
+                        custom_attributes_doc.append(
+                            bsoncxx::builder::basic::kvp(key, values.extract()));
                     } else {
                         // MongoDB does not support unsigned int.
                         RAISE_ERROR("MongoDB does not support custom attribute '" + key +
@@ -239,6 +245,17 @@ Properties MongodbDocument::extract_custom_attributes(const bsoncxx::v_noabi::do
             case bsoncxx::v_noabi::type::k_bool:
                 custom_attributes[key] = value.get_bool().value;
                 break;
+            case bsoncxx::v_noabi::type::k_array: {
+                vector<double> values;
+                for (auto element : value.get_array().value) {
+                    if (element.type() != bsoncxx::v_noabi::type::k_double) {
+                        RAISE_ERROR("Custom attribute '" + key + "' must be an array of doubles");
+                    }
+                    values.push_back(element.get_double().value);
+                }
+                custom_attributes[key] = values;
+                break;
+            }
             default:
                 RAISE_ERROR("Unknown custom attribute type: " + key +
                             " type: " + to_string(value.type()));
