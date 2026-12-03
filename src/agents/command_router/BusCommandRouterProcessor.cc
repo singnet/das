@@ -454,20 +454,20 @@ PropertyValue json_value_to_property(const json& value, const string& path) {
     return string("");
 }
 
-bool reserved_key(const string& key) {
+bool is_reserved_key(const string& key) {
     return key == "metta" || key == "atom_type" || key == "name" || key == "targets" ||
            key == "is_toplevel";
 }
 
-Properties optional_custom_attributes(const json& spec, const string& path) {
-    Properties custom_attributes;
+// Every key that is not part of the spec format itself becomes a custom attribute.
+Properties extract_custom_attributes(const json& spec, const string& path) {
+    Properties attributes;
     for (const auto& field : spec.items()) {
-        auto key = field.key();
-        if (!reserved_key(key)) {
-            custom_attributes[key] = json_value_to_property(field.value(), path + "." + key);
+        if (!is_reserved_key(field.key())) {
+            attributes[field.key()] = json_value_to_property(field.value(), path + "." + field.key());
         }
     }
-    return custom_attributes;
+    return attributes;
 }
 }  // namespace
 
@@ -490,11 +490,10 @@ void BusCommandRouterProcessor::handle_add_atom(shared_ptr<BusCommandRouterProxy
 }
 
 string BusCommandRouterProcessor::add_atom(const string& arg) {
-    return add_atom_recursive(*this->atomdb, parse_atom_arg(arg), "add_atom");
+    return add_atom_recursive(parse_atom_arg(arg), "add_atom");
 }
 
-string command_router::BusCommandRouterProcessor::add_atom_recursive(atomdb::AtomDB& db,
-                                                                     const json& spec,
+string command_router::BusCommandRouterProcessor::add_atom_recursive(const json& spec,
                                                                      const string& path,
                                                                      bool toplevel) {
     if (!spec.is_object()) {
@@ -503,7 +502,7 @@ string command_router::BusCommandRouterProcessor::add_atom_recursive(atomdb::Ato
 
     const bool has_name = spec.contains("name");
     const bool has_targets = spec.contains("targets");
-    const Properties custom_attributes = optional_custom_attributes(spec, path);
+    const Properties custom_attributes = extract_custom_attributes(spec, path);
 
     if (spec.contains("metta")) {
         if (has_name || has_targets) {
@@ -511,7 +510,7 @@ string command_router::BusCommandRouterProcessor::add_atom_recursive(atomdb::Ato
         }
 
         const string metta_expression = required_string(spec, "metta", path);
-        const string handle = add_metta_expression(db, metta_expression, custom_attributes);
+        const string handle = add_metta_expression(*this->atomdb, metta_expression, custom_attributes);
 
         if (handle.empty()) {
             RAISE_ERROR(path + " produced an empty handle");
@@ -535,7 +534,7 @@ string command_router::BusCommandRouterProcessor::add_atom_recursive(atomdb::Ato
                       required_string(spec, "name", path),
                       optional_bool(spec, "is_toplevel", false),
                       custom_attributes);
-            handle = db.add_node(&node);
+            handle = this->atomdb->add_node(&node);
         } else {
             vector<string> targets;
             targets.reserve(spec["targets"].size());
@@ -547,14 +546,14 @@ string command_router::BusCommandRouterProcessor::add_atom_recursive(atomdb::Ato
                     }
                     targets.push_back(target.get<string>());
                 } else if (target.is_object()) {
-                    targets.push_back(add_atom_recursive(db, target, child_path, false));
+                    targets.push_back(add_atom_recursive(target, child_path, false));
                 } else {
                     RAISE_ERROR(child_path + " entries must be non-empty handles or atom objects");
                 }
             }
             Link link(
                 atom_type, targets, optional_bool(spec, "is_toplevel", toplevel), custom_attributes);
-            handle = db.add_link(&link);
+            handle = this->atomdb->add_link(&link);
         }
 
         if (handle.empty()) {
