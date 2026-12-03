@@ -13,6 +13,7 @@ using namespace std;
 using namespace atoms;
 using namespace atomdb;
 using namespace metta;
+using namespace commons;
 
 namespace {
 
@@ -68,7 +69,8 @@ void add_parsed_atom(const shared_ptr<Atom>& atom,
 string command_router::add_metta_expression(AtomDB& db,
                                             const string& expression,
                                             const Properties& custom_attributes) {
-    const string handle = metta_expression_root_handle(expression);
+    auto actions = parse_metta_atoms(expression);
+    const string handle = root_handle(*actions);
     auto atom = actions->handle_to_atom.at(handle);
     for (const auto& [key, value] : custom_attributes) {
         atom->custom_attributes[key] = value;

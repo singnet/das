@@ -455,7 +455,8 @@ PropertyValue json_value_to_property(const json& value, const string& path) {
 }
 
 bool reserved_key(const string& key) {
-    return key == "metta" ||key == "atom_type" || key == "name" || key == "targets" || key == "is_toplevel";
+    return key == "metta" || key == "atom_type" || key == "name" || key == "targets" ||
+           key == "is_toplevel";
 }
 
 Properties optional_custom_attributes(const json& spec, const string& path) {
@@ -492,36 +493,10 @@ string BusCommandRouterProcessor::add_atom(const string& arg) {
     return add_atom_recursive(*this->atomdb, parse_atom_arg(arg), "add_atom");
 }
 
-void BusCommandRouterProcessor::handle_delete_atom(shared_ptr<BusCommandRouterProxy> proxy,
-                                                   const string& arg) {
-    const string result = this->delete_atom(arg);
-    proxy->to_remote_peer(BusCommandRouterProxy::ATOM_RESULT, {result});
-    proxy->to_remote_peer(BaseProxy::FINISHED, {});
-}
-
-string BusCommandRouterProcessor::delete_atom(const string& arg) {
-    json spec = parse_atom_arg(arg);
-    const bool delete_link_targets = optional_bool(spec, "delete_link_targets", false);
-    string handle;
-    if (spec.contains("metta")) {
-        if (!spec["metta"].is_string() || spec["metta"].get_ref<const string&>().empty()) {
-            RAISE_ERROR("delete_atom.metta must be a non-empty string");
-        }
-        if (spec.contains("handle")) {
-            RAISE_ERROR("delete_atom.metta cannot be combined with handle");
-        }
-        handle = metta_expression_root_handle(spec["metta"].get<string>());
-    } else if (!spec.contains("handle") || !spec["handle"].is_string() ||
-               spec["handle"].get_ref<const string&>().empty()) {
-        RAISE_ERROR("delete_atom.handle must be a non-empty string");
-    } else {
-        handle = spec["handle"].get<string>();
-    }
-    const bool deleted = this->atomdb->delete_atom(handle, delete_link_targets);
-    return deleted ? "deleted" : "not_found";
-}
-
-string add_atom_recursive(AtomDB& db, const json& spec, const string& path, bool toplevel) {
+string command_router::BusCommandRouterProcessor::add_atom_recursive(atomdb::AtomDB& db,
+                                                                     const json& spec,
+                                                                     const string& path,
+                                                                     bool toplevel) {
     if (!spec.is_object()) {
         RAISE_ERROR(path + " must be an object");
     }
@@ -588,4 +563,33 @@ string add_atom_recursive(AtomDB& db, const json& spec, const string& path, bool
         return handle;
     }
     return "";
+}
+
+void BusCommandRouterProcessor::handle_delete_atom(shared_ptr<BusCommandRouterProxy> proxy,
+                                                   const string& arg) {
+    const string result = this->delete_atom(arg);
+    proxy->to_remote_peer(BusCommandRouterProxy::ATOM_RESULT, {result});
+    proxy->to_remote_peer(BaseProxy::FINISHED, {});
+}
+
+string BusCommandRouterProcessor::delete_atom(const string& arg) {
+    json spec = parse_atom_arg(arg);
+    const bool delete_link_targets = optional_bool(spec, "delete_link_targets", false);
+    string handle;
+    if (spec.contains("metta")) {
+        if (!spec["metta"].is_string() || spec["metta"].get_ref<const string&>().empty()) {
+            RAISE_ERROR("delete_atom.metta must be a non-empty string");
+        }
+        if (spec.contains("handle")) {
+            RAISE_ERROR("delete_atom.metta cannot be combined with handle");
+        }
+        handle = metta_expression_root_handle(spec["metta"].get<string>());
+    } else if (!spec.contains("handle") || !spec["handle"].is_string() ||
+               spec["handle"].get_ref<const string&>().empty()) {
+        RAISE_ERROR("delete_atom.handle must be a non-empty string");
+    } else {
+        handle = spec["handle"].get<string>();
+    }
+    const bool deleted = this->atomdb->delete_atom(handle, delete_link_targets);
+    return deleted ? "deleted" : "not_found";
 }
