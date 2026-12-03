@@ -56,7 +56,7 @@ sudo apt update -y
 sudo apt install -y \
   git build-essential curl protobuf-compiler python3 python3-pip \
   cmake unzip uuid-runtime lcov bc \
-  libevent-dev libssl-dev pkg-config libncurses6 libpq-dev
+  libevent-dev libssl-dev pkg-config libncurses5 libpq-dev
 
 echo "[INFO] Cleaning apt cache..."
 sudo apt clean -y || true
