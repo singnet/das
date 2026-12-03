@@ -12,7 +12,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup bazel
-        run: .github/scripts/setup_bazel.sh --toolchain-cache-dir "$HOME/.cache/das/toolchain"
+        run: .github/scripts/setup_bazel.sh
 
       - name: Run format check
         working-directory: ./src
