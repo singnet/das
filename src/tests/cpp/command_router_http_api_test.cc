@@ -685,6 +685,98 @@ TEST(BusCommandRouterProcessorTest, http_add_and_delete_atom) {
               "deleted");
 }
 
+TEST(BusCommandRouterProcessorTest, http_add_atom_integer_custom_attributes) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    string error;
+    auto add_proxy = HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM,
+                                                     {{"add_atom",
+                                                       {{"atom_type", "Symbol"},
+                                                        {"name", "\"http_router_integer_attrs\""},
+                                                        {"zero", 0},
+                                                        {"one", 1},
+                                                        {"minus_one", -1}}}},
+                                                     error);
+    ASSERT_NE(add_proxy, nullptr) << error;
+
+    const string handle = router_processor->execute_atomdb_cmd("add_atom", add_proxy->get_args()[1]);
+    EXPECT_FALSE(handle.empty());
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_EQ(atom->custom_attributes.get<long>("zero"), 0L);
+    EXPECT_EQ(atom->custom_attributes.get<long>("one"), 1L);
+    EXPECT_EQ(atom->custom_attributes.get<long>("minus_one"), -1L);
+    EXPECT_EQ(atom->custom_attributes.get_ptr<unsigned int>("zero"), nullptr);
+    EXPECT_EQ(atom->custom_attributes.get_ptr<unsigned int>("one"), nullptr);
+    EXPECT_EQ(atom->custom_attributes.get_ptr<unsigned int>("minus_one"), nullptr);
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd("delete_atom", json({{"handle", handle}}).dump()),
+              "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_rejects_caller_metta_expression) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string payload =
+        R"json({"atom_type":"Expression","targets":[{"atom_type":"Symbol","name":"f"},{"atom_type":"Symbol","name":"a"}],"metta_expression":"(g b)"})json";
+
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", payload);
+        FAIL() << "caller-supplied metta_expression must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()), "add_atom.metta_expression cannot be set by the caller");
+    }
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_metta_keeps_generated_expression) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string expression = "(Similarity \"human\" \"monkey\")";
+    const string handle =
+        router_processor->execute_atomdb_cmd("add_atom", json({{"metta", expression}}).dump());
+
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_TRUE(atom->is_toplevel);
+    EXPECT_EQ(atom->custom_attributes.get<string>("metta_expression"), expression);
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd(
+                  "delete_atom", json({{"handle", handle}, {"delete_link_targets", true}}).dump()),
+              "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_nested_metta_target_is_not_toplevel) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string payload = R"json({"atom_type":"Expression","targets":[{"metta":"(f a)"}]})json";
+    const string outer_handle = router_processor->execute_atomdb_cmd("add_atom", payload);
+
+    auto outer =
+        dynamic_pointer_cast<atoms::Link>(AtomDBSingleton::get_instance()->get_atom(outer_handle));
+    ASSERT_NE(outer, nullptr);
+    EXPECT_TRUE(outer->is_toplevel);
+    ASSERT_EQ(outer->targets.size(), 1u);
+
+    auto inner =
+        dynamic_pointer_cast<atoms::Link>(AtomDBSingleton::get_instance()->get_atom(outer->targets[0]));
+    ASSERT_NE(inner, nullptr);
+    EXPECT_FALSE(inner->is_toplevel);
+    EXPECT_EQ(inner->custom_attributes.get<string>("metta_expression"), "(f a)");
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd(
+                  "delete_atom",
+                  json({{"handle", outer_handle}, {"delete_link_targets", true}}).dump()),
+              "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_rejects_object_custom_attribute) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string payload = R"({"atom_type":"Symbol","name":"x","metadata":{"source":"test"}})";
+
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", payload);
+        FAIL() << "nested custom attribute must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()), "add_atom.metadata must be a string, number or bool");
+    }
+}
+
 TEST(BusCommandRouterProcessorTest, http_add_nested_link) {
     auto router_processor = make_shared<BusCommandRouterProcessor>();
     string error;

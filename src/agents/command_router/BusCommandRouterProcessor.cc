@@ -432,10 +432,10 @@ PropertyValue json_value_to_property(const json& value, const string& path) {
     }
     if (value.is_number_unsigned()) {
         const uint64_t number = value.get<uint64_t>();
-        if (number > numeric_limits<unsigned int>::max()) {
-            RAISE_ERROR(path + " exceeds the range of an unsigned int");
+        if (number > static_cast<uint64_t>(numeric_limits<long>::max())) {
+            RAISE_ERROR(path + " exceeds the range of a long");
         }
-        return static_cast<unsigned int>(number);
+        return static_cast<long>(number);
     }
     if (value.is_number_integer()) {
         return static_cast<long>(value.get<int64_t>());
@@ -443,14 +443,7 @@ PropertyValue json_value_to_property(const json& value, const string& path) {
     if (value.is_number_float()) {
         return value.get<double>();
     }
-    if (value.is_object()) {
-        auto nested = make_shared<Properties>();
-        for (const auto& field : value.items()) {
-            (*nested)[field.key()] = json_value_to_property(field.value(), path + "." + field.key());
-        }
-        return nested;
-    }
-    RAISE_ERROR(path + " must be a string, number, bool, or object");
+    RAISE_ERROR(path + " must be a string, number or bool");
     return string("");
 }
 
@@ -463,6 +456,10 @@ bool is_reserved_key(const string& key) {
 Properties extract_custom_attributes(const json& spec, const string& path) {
     Properties attributes;
     for (const auto& field : spec.items()) {
+        // metta_expression is filled by the MeTTa parser.
+        if (field.key() == "metta_expression") {
+            RAISE_ERROR(path + ".metta_expression cannot be set by the caller");
+        }
         if (!is_reserved_key(field.key())) {
             attributes[field.key()] = json_value_to_property(field.value(), path + "." + field.key());
         }
@@ -510,7 +507,8 @@ string command_router::BusCommandRouterProcessor::add_atom_recursive(const json&
         }
 
         const string metta_expression = required_string(spec, "metta", path);
-        const string handle = add_metta_expression(*this->atomdb, metta_expression, custom_attributes);
+        const string handle =
+            add_metta_expression(*this->atomdb, metta_expression, custom_attributes, toplevel);
 
         if (handle.empty()) {
             RAISE_ERROR(path + " produced an empty handle");
