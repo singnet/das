@@ -274,6 +274,7 @@ Required arguments:
             metta cannot be combined with name or targets.
             Any other field is stored as a custom attribute of that atom
             (the expression atom, for MeTTa).
+            Callers cannot set metta_expression. The MeTTa path fills it in.
             A MeTTa expression is inserted with the Symbol nodes it mentions.
             The reply is the new atom handle (the expression, for MeTTa).
 
