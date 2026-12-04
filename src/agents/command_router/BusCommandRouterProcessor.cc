@@ -417,13 +417,6 @@ bool optional_bool(const json& spec, const string& key, bool default_value) {
     return spec[key].get<bool>();
 }
 
-string required_string(const json& spec, const string& key, const string& path) {
-    if (!spec.contains(key) || !spec[key].is_string() || spec[key].get_ref<const string&>().empty()) {
-        RAISE_ERROR(path + "." + key + " must be a non-empty string");
-    }
-    return spec[key].get<string>();
-}
-
 PropertyValue json_value_to_property(const json& value, const string& path) {
     if (value.is_string()) {
         return value.get<string>();
@@ -499,73 +492,44 @@ string BusCommandRouterProcessor::add_atom(const string& arg) {
 string command_router::BusCommandRouterProcessor::add_atom_recursive(const json& spec,
                                                                      const string& path,
                                                                      bool toplevel) {
-    if (!spec.is_object()) {
-        RAISE_ERROR(path + " must be an object");
-    }
-
-    const bool has_name = spec.contains("name");
-    const bool has_targets = spec.contains("targets");
     const Properties custom_attributes = extract_custom_attributes(spec, path);
 
     if (spec.contains("metta")) {
-        if (has_name || has_targets) {
-            RAISE_ERROR(path + ".metta cannot be combined with name or targets");
-        }
-
-        const string metta_expression = required_string(spec, "metta", path);
-        const string handle =
-            add_metta_expression(*this->atomdb, metta_expression, custom_attributes, toplevel);
-
-        if (handle.empty()) {
-            RAISE_ERROR(path + " produced an empty handle");
-        }
-        return handle;
-    } else {
-        if (has_name && has_targets) {
-            RAISE_ERROR(path + " cannot combine name and targets");
-        }
-        if (!has_name && !has_targets) {
-            RAISE_ERROR(path + " requires either name (for node) or targets (for link)");
-        }
-        if (has_targets && (!spec["targets"].is_array() || spec["targets"].empty())) {
-            RAISE_ERROR(path + ".targets must be a non-empty array of handles or atoms");
-        }
-
-        const string atom_type = required_string(spec, "atom_type", path);
-        string handle;
-        if (has_name) {
-            Node node(atom_type,
-                      required_string(spec, "name", path),
-                      optional_bool(spec, "is_toplevel", false),
-                      custom_attributes);
-            handle = this->atomdb->add_node(&node);
-        } else {
-            vector<string> targets;
-            targets.reserve(spec["targets"].size());
-            const string child_path = path + ".targets";
-            for (const auto& target : spec["targets"]) {
-                if (target.is_string()) {
-                    if (target.get_ref<const string&>().empty()) {
-                        RAISE_ERROR(child_path + " entries must be non-empty handles or atom objects");
-                    }
-                    targets.push_back(target.get<string>());
-                } else if (target.is_object()) {
-                    targets.push_back(add_atom_recursive(target, child_path, false));
-                } else {
-                    RAISE_ERROR(child_path + " entries must be non-empty handles or atom objects");
-                }
-            }
-            Link link(
-                atom_type, targets, optional_bool(spec, "is_toplevel", toplevel), custom_attributes);
-            handle = this->atomdb->add_link(&link);
-        }
-
+        const string handle = add_metta_expression(
+            *this->atomdb, spec["metta"].get<string>(), custom_attributes, toplevel);
         if (handle.empty()) {
             RAISE_ERROR(path + " produced an empty handle");
         }
         return handle;
     }
-    return "";
+
+    const string atom_type = spec["atom_type"].get<string>();
+    string handle;
+    if (spec.contains("name")) {
+        Node node(atom_type,
+                  spec["name"].get<string>(),
+                  optional_bool(spec, "is_toplevel", false),
+                  custom_attributes);
+        handle = this->atomdb->add_node(&node);
+    } else {
+        vector<string> targets;
+        targets.reserve(spec["targets"].size());
+        const string child_path = path + ".targets";
+        for (const auto& target : spec["targets"]) {
+            if (target.is_string()) {
+                targets.push_back(target.get<string>());
+            } else {
+                targets.push_back(add_atom_recursive(target, child_path, false));
+            }
+        }
+        Link link(atom_type, targets, optional_bool(spec, "is_toplevel", toplevel), custom_attributes);
+        handle = this->atomdb->add_link(&link);
+    }
+
+    if (handle.empty()) {
+        RAISE_ERROR(path + " produced an empty handle");
+    }
+    return handle;
 }
 
 void BusCommandRouterProcessor::handle_delete_atom(shared_ptr<BusCommandRouterProxy> proxy,
