@@ -760,9 +760,35 @@ TEST(BusCommandRouterProcessorTest, add_atom_nested_metta_target_is_not_toplevel
     EXPECT_EQ(inner->custom_attributes.get<string>("metta_expression"), "(f a)");
 
     EXPECT_EQ(router_processor->execute_atomdb_cmd(
-                  "delete_atom",
-                  json({{"handle", outer_handle}, {"delete_link_targets", true}}).dump()),
+                  "delete_atom", json({{"handle", outer_handle}, {"delete_link_targets", true}}).dump()),
               "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_invalid_custom_attribute_does_not_store_sibling) {
+    const json add_atom = json::parse(
+        R"json({"atom_type":"Link","targets":[{"atom_type":"Symbol","name":"partial_probe"},{"atom_type":"Symbol","name":"bad_probe","extra":[]}]})json");
+
+    string error;
+    auto proxy = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM, {{"add_atom", add_atom}}, error);
+    EXPECT_EQ(proxy, nullptr);
+    EXPECT_EQ(error, "params.add_atom.targets.extra must be a string, number or bool");
+
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    auto db = AtomDBSingleton::get_instance();
+    const atoms::Node partial("Symbol", "partial_probe");
+    const atoms::Node bad("Symbol", "bad_probe");
+    db->delete_atom(partial.handle(), false);
+    db->delete_atom(bad.handle(), false);
+
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", add_atom.dump());
+        FAIL() << "array custom attribute must be rejected";
+    } catch (const runtime_error& caught) {
+        EXPECT_EQ(string(caught.what()), "add_atom.targets.extra must be a string, number or bool");
+    }
+    EXPECT_FALSE(db->node_exists(partial.handle()));
+    EXPECT_FALSE(db->node_exists(bad.handle()));
 }
 
 TEST(BusCommandRouterProcessorTest, add_atom_rejects_object_custom_attribute) {

@@ -16,6 +16,7 @@
 #include "PatternMatchingQueryProxy.h"
 #include "PortPool.h"
 #include "QueryEvolutionProxy.h"
+#include "RouterSpec.h"
 #include "ServiceBusSingleton.h"
 #include "SystemParametersSingleton.h"
 #include "Utils.h"
@@ -487,7 +488,12 @@ void BusCommandRouterProcessor::handle_add_atom(shared_ptr<BusCommandRouterProxy
 }
 
 string BusCommandRouterProcessor::add_atom(const string& arg) {
-    return add_atom_recursive(parse_atom_arg(arg), "add_atom");
+    json spec = parse_atom_arg(arg);
+    string error_message;
+    if (!validate_add_atom_spec(spec, "add_atom", error_message)) {
+        RAISE_ERROR(error_message);
+    }
+    return add_atom_recursive(spec, "add_atom");
 }
 
 string command_router::BusCommandRouterProcessor::add_atom_recursive(const json& spec,

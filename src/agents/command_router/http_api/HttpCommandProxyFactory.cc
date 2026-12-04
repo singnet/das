@@ -5,6 +5,7 @@
 #include "BaseQueryProxy.h"
 #include "EvolutionMettaParser.h"
 #include "ProxyParametersFromJson.h"
+#include "RouterSpec.h"
 #include "Utils.h"
 
 using namespace command_router;
@@ -283,72 +284,6 @@ bool require_nonempty_string(
         return false;
     }
     out = object[key].get<string>();
-    return true;
-}
-
-bool validate_add_atom_spec(const json& spec, const string& path, string& error_message) {
-    if (!spec.is_object()) {
-        error_message = path + " must be an object";
-        return false;
-    }
-
-    const bool has_name = spec.contains("name");
-    const bool has_targets = spec.contains("targets");
-
-    if (spec.contains("metta")) {
-        if (has_name || has_targets) {
-            error_message = path + ".metta cannot be combined with name or targets";
-            return false;
-        }
-        if (!spec["metta"].is_string() || spec["metta"].get_ref<const string&>().empty()) {
-            error_message = path + ".metta must be a non-empty string";
-            return false;
-        }
-    } else {
-        if (!spec.contains("atom_type") || !spec["atom_type"].is_string() ||
-            spec["atom_type"].get_ref<const string&>().empty()) {
-            error_message = path + ".atom_type must be a non-empty string";
-            return false;
-        }
-        if (spec.contains("is_toplevel") && !spec["is_toplevel"].is_boolean()) {
-            error_message = path + ".is_toplevel must be a bool";
-            return false;
-        }
-        if (has_name && has_targets) {
-            error_message = path + " cannot combine name and targets";
-            return false;
-        }
-        if (has_name) {
-            if (!spec["name"].is_string() || spec["name"].get_ref<const string&>().empty()) {
-                error_message = path + ".name must be a non-empty string";
-                return false;
-            }
-        } else {
-            if (!has_targets || !spec["targets"].is_array() || spec["targets"].empty()) {
-                error_message = has_targets
-                                    ? path + ".targets must be a non-empty array of handles or atoms"
-                                    : path + " requires either name (for node) or targets (for link)";
-                return false;
-            }
-            for (const auto& target : spec["targets"]) {
-                if (target.is_string()) {
-                    if (target.get_ref<const string&>().empty()) {
-                        error_message =
-                            path + ".targets entries must be non-empty handles or atom objects";
-                        return false;
-                    }
-                } else if (target.is_object()) {
-                    if (!validate_add_atom_spec(target, path + ".targets", error_message)) {
-                        return false;
-                    }
-                } else {
-                    error_message = path + ".targets entries must be non-empty handles or atom objects";
-                    return false;
-                }
-            }
-        }
-    }
-
     return true;
 }
 
