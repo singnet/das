@@ -728,7 +728,7 @@ TEST(BusCommandRouterProcessorTest, add_atom_rejects_caller_metta_expression) {
 
 TEST(BusCommandRouterProcessorTest, add_atom_metta_keeps_generated_expression) {
     auto router_processor = make_shared<BusCommandRouterProcessor>();
-    const string expression = "(Similarity \"human\" \"monkey\")";
+    const string expression = "(Similarity \"router_metta_probe_a\" \"router_metta_probe_b\")";
     const string handle =
         router_processor->execute_atomdb_cmd("add_atom", json({{"metta", expression}}).dump());
 
