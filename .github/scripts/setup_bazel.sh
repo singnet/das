@@ -92,7 +92,7 @@ if [[ -n "${TOOLCHAIN_ARCHIVE}" && -f "${TOOLCHAIN_ARCHIVE}" ]]; then
   echo "[INFO] Restoring prebuilt libraries from ${TOOLCHAIN_ARCHIVE}..."
   sudo tar xzf "${TOOLCHAIN_ARCHIVE}" -C /usr/local
 
-  echo "/usr/local/lib" | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
+  printf '%s\n' /usr/local/lib /usr/local/lib64 | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
   sudo ldconfig
 else
   echo "[INFO] Installing hiredis-cluster (Redis client)..."
@@ -114,7 +114,7 @@ else
   make -j"$(nproc)"
   sudo make install
 
-  echo "/usr/local/lib" | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
+  printf '%s\n' /usr/local/lib /usr/local/lib64 | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
   sudo ldconfig
 
   echo "[INFO] Installing MongoDB C++ driver (mongo-cxx-driver-r4.1.0)..."

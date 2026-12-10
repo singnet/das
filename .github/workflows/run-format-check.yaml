@@ -6,7 +6,7 @@ on:
 
 jobs:
   format-check:
-    runs-on: ubuntu-22.04
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -16,5 +16,7 @@ jobs:
 
       - name: Run format check
         working-directory: ./src
+        env:
+          HOME: ${{ vars.AWS_HOME }}
         run: |
-          BAZELISK_HOME="$HOME/.cache/das/bazelisk" ./scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" run //:format.check
+          BAZELISK_HOME="$HOME/.cache/das/bazelisk" ../.github/scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" run //:format.check

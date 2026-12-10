@@ -6,7 +6,7 @@ on:
 
 jobs:
   unit-tests:
-    runs-on: ubuntu-22.04
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     env:
       DAS_REDIS_HOSTNAME: localhost
       DAS_REDIS_PORT: 40020
@@ -16,6 +16,9 @@ jobs:
       DAS_MONGODB_PASSWORD: admin
       DAS_MORK_HOSTNAME: localhost
       DAS_MORK_PORT: 40022
+
+      HOME: ${{ vars.AWS_HOME }}  
+      S3_CACHE_AMD64: ${{ secrets.S3_CACHE_AMD64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,12 +29,15 @@ jobs:
       - name: Setup bazel
         run: .github/scripts/setup_bazel.sh
 
+      - name: Retrieve cache from S3
+        run: .github/scripts/aws_s3_cache.sh RETRIEVE
+
       - name: Starting Redis and MongoDB
         run: .github/scripts/start_redis_mongo.sh
 
       - name: Build db_loader and attention broker
         working-directory: ./src
-        run: BAZELISK_HOME="$HOME/.cache/das/bazelisk" ./scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" build --noshow_progress //:db_loader //:attention_broker_service
+        run: BAZELISK_HOME="$HOME/.cache/das/bazelisk" ../.github/scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" build --noshow_progress //:db_loader //:attention_broker_service
 
       - name: Load knowledge base and start attention broker
         run: .github/scripts/run_bazel_services.sh /tmp/animals.metta
@@ -87,8 +93,15 @@ jobs:
 
       - name: Execute Unit Test Suite
         working-directory: ./src
-        run: BAZELISK_HOME="$HOME/.cache/das/bazelisk" ./scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" test --noshow_progress --cache_test_results=yes //tests/cpp/...
+        run: BAZELISK_HOME="$HOME/.cache/das/bazelisk" ../.github/scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" test --noshow_progress --cache_test_results=yes //tests/cpp/...
 
       - name: Build production binaries
         working-directory: ./src
-        run: BAZELISK_HOME="$HOME/.cache/das/bazelisk" ./scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" build --noshow_progress //:ci_binaries
+        run: BAZELISK_HOME="$HOME/.cache/das/bazelisk" ../.github/scripts/bazel_exec.sh --output_user_root="$HOME/.cache/das/bazel" build --noshow_progress //:ci_binaries
+
+      - name: Save cache to S3
+        if: ${{ always() && !cancelled() }}
+        env: 
+          HOME: ${{ vars.AWS_HOME }}
+          S3_CACHE_AMD64: ${{ secrets.S3_CACHE_AMD64 }}
+        run: .github/scripts/aws_s3_cache.sh STORE

@@ -28,3 +28,4 @@ jobs:
   unit-tests:
     needs: format-check
     uses: ./.github/workflows/run-unit-tests.yml
+    secrets: inherit
