@@ -3,15 +3,8 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
-BASE_DIR="/opt"
 TMP_DIR="/tmp"
-
-DAS_DIR="${BASE_DIR}/das"
-DATA_DIR="${BASE_DIR}/data"
-GRPC_DIR="${BASE_DIR}/grpc"
-PROTO_DIR="${BASE_DIR}/proto"
-BAZEL_DIR="${BASE_DIR}/bazel"
-THIRD_PARTY="${BASE_DIR}/3rd-party"
+BAZEL_DIR="/opt/bazel"
 
 ASSETS_DIR="${REPO_ROOT}/src/assets"
 
@@ -42,28 +35,18 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-echo "[INFO] Creating base directories under ${BASE_DIR}..."
-sudo mkdir -p \
-    "${DAS_DIR}" \
-    "${DATA_DIR}" \
-    "${GRPC_DIR}" \
-    "${BAZEL_DIR}" \
-    "${PROTO_DIR}" \
-    "${THIRD_PARTY}"
+echo "[INFO] Creating ${BAZEL_DIR}..."
+sudo mkdir -p "${BAZEL_DIR}"
 
-echo "[INFO] Updating apt and installing required packages..."
-sudo apt update -y
-sudo apt install -y \
-  git build-essential curl protobuf-compiler python3 python3-pip \
-  cmake unzip uuid-runtime lcov bc \
-  libevent-dev libssl-dev pkg-config libncurses5 libpq-dev
-
-echo "[INFO] Cleaning apt cache..."
-sudo apt clean -y || true
-sudo rm -rf /var/lib/apt/lists/* || true
+echo "[INFO] Installing required packages via dnf..."
+# The AMI already has curl-minimal. Installing curl conflicts with it.
+sudo dnf install -y \
+  git gcc gcc-c++ make kernel-headers glibc-devel \
+  protobuf-compiler python3 python3-pip \
+  cmake unzip util-linux lcov bc \
+  libevent-devel openssl-devel pkgconf-pkg-config ncurses-compat-libs libpq-devel
 
 # Installing bazelisk and copying other assets.
-
 echo "[INFO] Installing 3rd-party tools (bazelisk, buildifier)..."
 
 if [[ ! -f "${ASSETS_DIR}/3rd-party.tgz" ]]; then
@@ -213,15 +196,5 @@ else
   fi
 fi
 
-echo "[INFO] Creating user 'builder' (if not exists)..."
-
-if ! id "builder" &>/dev/null; then
-  sudo useradd -ms /bin/bash builder
-fi
-
-echo "[INFO] Configuring git safe.directory for ${DAS_DIR}..."
-sudo -u builder git config --global --add safe.directory "${DAS_DIR}"
-
 echo "[INFO] Setup finished."
-echo "[INFO] DAS_DIR is: ${DAS_DIR}"
-echo "[INFO] You may want to 'cd ${DAS_DIR}' to start working."
+echo "[INFO] Source directory: ${CODEBUILD_SRC_DIR:-$(pwd)}"
