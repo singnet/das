@@ -33,8 +33,7 @@ void MettaParserActions::symbol(const string& name) {
         }
     } else if (name == MettaMapping::TRUTH_VALUE) {
         if ((this->current_expression_type == STV) ||
-            (this->custom_attributes.find(MettaMapping::TRUTH_VALUE) !=
-            this->custom_attributes.end())) {
+            (this->custom_attributes.find(MettaMapping::TRUTH_VALUE) != this->custom_attributes.end())) {
             RAISE_ERROR("Invalid stv: only one truth-value is allowed per expression");
             return;
         }
