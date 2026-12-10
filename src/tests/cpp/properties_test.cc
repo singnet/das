@@ -118,10 +118,10 @@ TEST(PropertiesTest, InsertAndGetDoubleVector) {
     EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.89));
     EXPECT_TRUE(Utils::epsilon_equals(stv[1], 0.56));
     EXPECT_TRUE(Utils::epsilon_equals(stv[2], 0.1));
-    EXPECT_EQ(map.to_string(), "{stv: (0.890000 0.560000 0.100000)}");
+    EXPECT_EQ(map.to_string(), "{stv: [0.890000, 0.560000, 0.100000]}");
 
     vector<string> tokens = map.tokenize();
-    EXPECT_EQ(tokens, vector<string>({"stv", "vector", "(0.890000 0.560000 0.100000)"}));
+    EXPECT_EQ(tokens, vector<string>({"stv", "vector", "3", "0.890000", "0.560000", "0.100000"}));
     Properties restored;
     restored.untokenize(tokens);
     stv = restored.get<vector<double>>("stv");
@@ -131,4 +131,45 @@ TEST(PropertiesTest, InsertAndGetDoubleVector) {
     EXPECT_TRUE(Utils::epsilon_equals(stv[2], 0.1));
 
     EXPECT_THROW(Properties().untokenize({"stv", "vector", "0.89 0.56"}), runtime_error);
+
+    map["stv"] = vector<double>{};
+    stv = map.get<vector<double>>("stv");
+    ASSERT_EQ(stv.size(), 0u);
+    EXPECT_EQ(map.to_string(), "{stv: []}");
+    tokens = map.tokenize();
+    EXPECT_EQ(tokens, vector<string>({"stv", "vector", "0"}));
+    restored.clear();
+    restored.untokenize(tokens);
+    stv = restored.get<vector<double>>("stv");
+    ASSERT_EQ(stv.size(), 0u);
+
+    map["stv"] = vector<double>{0.89};
+    stv = map.get<vector<double>>("stv");
+    ASSERT_EQ(stv.size(), 1u);
+    EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.89));
+    EXPECT_EQ(map.to_string(), "{stv: [0.890000]}");
+    tokens = map.tokenize();
+    EXPECT_EQ(tokens, vector<string>({"stv", "vector", "1", "0.890000"}));
+    restored.clear();
+    restored.untokenize(tokens);
+    stv = restored.get<vector<double>>("stv");
+    ASSERT_EQ(stv.size(), 1u);
+    EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.89));
+
+    map["stv"] = vector<double>{0.0, -1.5, -0.25};
+    stv = map.get<vector<double>>("stv");
+    ASSERT_EQ(stv.size(), 3u);
+    EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.0));
+    EXPECT_TRUE(Utils::epsilon_equals(stv[1], -1.5));
+    EXPECT_TRUE(Utils::epsilon_equals(stv[2], -0.25));
+    EXPECT_EQ(map.to_string(), "{stv: [0.000000, -1.500000, -0.250000]}");
+    tokens = map.tokenize();
+    EXPECT_EQ(tokens, vector<string>({"stv", "vector", "3", "0.000000", "-1.500000", "-0.250000"}));
+    restored.clear();
+    restored.untokenize(tokens);
+    stv = restored.get<vector<double>>("stv");
+    ASSERT_EQ(stv.size(), 3u);
+    EXPECT_TRUE(Utils::epsilon_equals(stv[0], 0.0));
+    EXPECT_TRUE(Utils::epsilon_equals(stv[1], -1.5));
+    EXPECT_TRUE(Utils::epsilon_equals(stv[2], -0.25));
 }

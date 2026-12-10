@@ -6,16 +6,13 @@ on:
 
 jobs:
   format-check:
-    runs-on:
-      - self-hosted-withcache
-      - amd64
-      - ${{ github.actor }}
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup bazel
-        run: .github/scripts/setup_bazel.sh --toolchain-cache-dir "$HOME/.cache/das/toolchain"
+        run: .github/scripts/setup_bazel.sh
 
       - name: Run format check
         working-directory: ./src

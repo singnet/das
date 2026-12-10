@@ -152,12 +152,12 @@ class Properties : public unordered_map<string, PropertyValue> {
             } else if (auto nested = std::get_if<shared_ptr<Properties>>(&value)) {
                 result += (*nested)->to_string();
             } else if (auto values = std::get_if<vector<double>>(&value)) {
-                result += "(";
+                result += "[";
                 for (unsigned int i = 0; i < values->size(); ++i) {
-                    if (i != 0) result += " ";
+                    if (i != 0) result += ", ";
                     result += std::to_string((*values)[i]);
                 }
-                result += ")";
+                result += "]";
             } else {
                 result += "unknown_type";
             }
@@ -176,8 +176,8 @@ class Properties : public unordered_map<string, PropertyValue> {
 
     /**
      * @brief Convert the Properties to a representation as a vector of tokens (strings)
-     * @return A string representation of the map in the form {key1, type1, value1, key2, type2, value2,
-     * ...}.
+     * @return Tokens in the form {key1, type1, value1, key2, type2, value2, ...}.
+     * A "vector" value is the element count followed by one token per element.
      */
     vector<string> tokenize() const {
         vector<string> result;
@@ -214,12 +214,10 @@ class Properties : public unordered_map<string, PropertyValue> {
                     result.push_back("");  // nested not serialized in tokenize; use to_string for debug
                 } else if (auto values = std::get_if<vector<double>>(&value)) {
                     result.push_back("vector");
-                    string text = "(";
-                    for (unsigned int i = 0; i < values->size(); ++i) {
-                        if (i != 0) text += " ";
-                        text += std::to_string((*values)[i]);
+                    result.push_back(std::to_string(values->size()));
+                    for (double element : *values) {
+                        result.push_back(std::to_string(element));
                     }
-                    result.push_back(text + ")");
                 }
             }
         }
@@ -233,46 +231,44 @@ class Properties : public unordered_map<string, PropertyValue> {
      * @return The Properties object with keys and values as defined in the tokens.
      */
     void untokenize(const vector<string>& tokens) {
-        if ((tokens.size() % 3) == 0) {
-            unsigned int cursor = 0;
-            while (cursor != tokens.size()) {
-                string key = tokens[cursor++];
-                string type = tokens[cursor++];
-                string value = tokens[cursor++];
-                if (type == "string") {
-                    (*this)[key] = value;
-                } else if (type == "long") {
-                    (*this)[key] = (long) stoi(value);
-                } else if (type == "unsigned_int") {
-                    (*this)[key] = (unsigned int) stoi(value);
-                } else if (type == "double") {
-                    (*this)[key] = stod(value);
-                } else if (type == "bool") {
-                    if (value == "true") {
-                        (*this)[key] = true;
-                    } else if (value == "false") {
-                        (*this)[key] = false;
-                    } else {
-                        RAISE_ERROR("Invalid 'bool' string value: " + value);
-                    }
-                } else if (type == "vector") {
-                    if (value.size() < 2 || value.front() != '(' || value.back() != ')') {
-                        RAISE_ERROR("Invalid 'vector' string value: " + value);
-                    }
-                    vector<double> values;
-                    string body = value.substr(1, value.size() - 2);
-                    if (!body.empty()) {
-                        for (const string& part : Utils::split(body, ' ')) {
-                            values.push_back(stod(part));
-                        }
-                    }
-                    (*this)[key] = values;
-                } else {
-                    RAISE_ERROR("Invalid token type: " + type);
-                }
+        unsigned int cursor = 0;
+        while (cursor != tokens.size()) {
+            if (tokens.size() - cursor < 3) {
+                RAISE_ERROR("Invalid tokens vector size: " + std::to_string(tokens.size()));
             }
-        } else {
-            RAISE_ERROR("Invalid tokens vector size: " + std::to_string(tokens.size()));
+            string key = tokens[cursor++];
+            string type = tokens[cursor++];
+            string value = tokens[cursor++];
+            if (type == "string") {
+                (*this)[key] = value;
+            } else if (type == "long") {
+                (*this)[key] = (long) stoi(value);
+            } else if (type == "unsigned_int") {
+                (*this)[key] = (unsigned int) stoi(value);
+            } else if (type == "double") {
+                (*this)[key] = stod(value);
+            } else if (type == "bool") {
+                if (value == "true") {
+                    (*this)[key] = true;
+                } else if (value == "false") {
+                    (*this)[key] = false;
+                } else {
+                    RAISE_ERROR("Invalid 'bool' string value: " + value);
+                }
+            } else if (type == "vector") {
+                unsigned int count = Utils::string_to_uint(value);
+                if (tokens.size() - cursor < count) {
+                    RAISE_ERROR("Invalid 'vector' size: " + std::to_string(count));
+                }
+                vector<double> values;
+                values.reserve(count);
+                for (unsigned int i = 0; i < count; ++i) {
+                    values.push_back(stod(tokens[cursor++]));
+                }
+                (*this)[key] = values;
+            } else {
+                RAISE_ERROR("Invalid token type: " + type);
+            }
         }
     }
 };

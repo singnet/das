@@ -989,7 +989,7 @@ cc_test(
         "//tests/cpp/test_commons:in_memory_access_permission_types",
         "//tests/cpp/test_commons:mock_animals_data_lib",
         "//tests/cpp/test_commons:test_atomdb_json_config",
-        "@com_github_google_googletest//:gtest_main",
+        "@com_github_google_googletest//:gtest",
         "@mbedtls",
     ],
 )
@@ -1207,6 +1207,13 @@ cc_test(
     copts = [
         "-Iexternal/gtest/googletest/include",
         "-Iexternal/gtest/googletest",
+    ],
+    linkopts = [
+        "-L/usr/local/lib",
+        "-lhiredis_cluster",
+        "-lhiredis",
+        "-lmongocxx",
+        "-lbsoncxx",
     ],
     linkstatic = 1,
     deps = [
