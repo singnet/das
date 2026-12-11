@@ -19,6 +19,7 @@ jobs:
 
       HOME: ${{ vars.AWS_HOME }}  
       S3_CACHE_AMD64: ${{ secrets.S3_CACHE_AMD64 }}
+      S3_TOOLCHAIN_CACHE_AMD64: ${{ secrets.S3_TOOLCHAIN_CACHE_AMD64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,7 +28,7 @@ jobs:
         run: curl https://raw.githubusercontent.com/singnet/das-toolbox/refs/heads/master/das-cli/src/examples/data/animals.metta -o /tmp/animals.metta
 
       - name: Setup bazel
-        run: .github/scripts/setup_bazel.sh
+        run: .github/scripts/setup_bazel.sh --toolchain-cache-dir "$S3_TOOLCHAIN_CACHE_AMD64"
 
       - name: Retrieve cache from S3
         run: .github/scripts/aws_s3_cache.sh RETRIEVE

@@ -13,8 +13,8 @@ jobs:
       matrix:
         platforms: [amd64, arm64]
     runs-on:
-      - self-hosted
-      - ${{ matrix.platforms }}
+      - codebuild-singnet-das-${{ matrix.platforms }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - mork-${{ matrix.platforms }}
 
     steps:
       - name: Checkout code
@@ -46,7 +46,7 @@ jobs:
 
   publish-manifests:
     needs: build-mork-images
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       - name: Log in to Docker Hub

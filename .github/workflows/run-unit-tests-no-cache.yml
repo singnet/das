@@ -18,10 +18,7 @@ on:
 
 jobs:
   unit-tests:
-    runs-on:
-      - self-hosted
-      - self-hosted-nocache
-      - amd64
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     env:
       DAS_REDIS_HOSTNAME: localhost
       DAS_REDIS_PORT: 40020
@@ -31,6 +28,7 @@ jobs:
       DAS_MONGODB_PASSWORD: admin
       DAS_MORK_HOSTNAME: localhost
       DAS_MORK_PORT: 40022
+      HOME: ${{ vars.AWS_HOME }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

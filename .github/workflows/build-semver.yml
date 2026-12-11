@@ -14,8 +14,8 @@ jobs:
             platforms: [amd64,arm64]
 
     runs-on:
-          - self-hosted
-          - ${{matrix.platforms}}
+          - codebuild-singnet-das-${{ matrix.platforms }}-${{ github.run_id }}-${{ github.run_attempt }}
+          - semver-${{ matrix.platforms }}
 
     steps:
       - name: Checkout
@@ -39,9 +39,7 @@ jobs:
         
   publish-manifest:
     needs: build
-    runs-on:
-      - self-hosted
-      - amd64
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
 
     - name: Login to DockerHub

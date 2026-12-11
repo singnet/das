@@ -19,6 +19,7 @@ jobs:
       DAS_MONGODB_PASSWORD: dassecret
       DAS_MORK_HOSTNAME: localhost
       DAS_MORK_PORT: 40022
+      HOME: ${{ vars.AWS_HOME }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

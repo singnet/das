@@ -18,7 +18,7 @@ jobs:
   notify-success:
     needs: ci
     if: success()
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Send success notification
         uses: singnet/integration-github-mattermost@v0.2.0
@@ -30,7 +30,7 @@ jobs:
   notify-failure:
     needs: ci
     if: failure()
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Send failure notification
         uses: singnet/integration-github-mattermost@v0.2.0

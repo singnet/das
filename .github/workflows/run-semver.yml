@@ -53,7 +53,7 @@ on:
 jobs:
 
   setup:
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     outputs:
       release-note: ${{ steps.setup-release-note.outputs.releaseNote }}
     steps:
@@ -76,7 +76,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   tag:
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     needs: setup
     container:
       image: "${{ inputs.job-image-namespace }}/das:${{ inputs.job-image-version-semver }}"
@@ -108,7 +108,7 @@ jobs:
         run: version-control.sh bump-version-from-variable-value
 
   notify-mattermost:
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     needs: tag
     steps:
       - name: Checkout

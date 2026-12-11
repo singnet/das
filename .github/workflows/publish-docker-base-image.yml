@@ -12,7 +12,7 @@ on:
 
 jobs:
   build_and_publish:
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

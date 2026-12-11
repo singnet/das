@@ -11,7 +11,7 @@ on:
 
 jobs:
   determine-version:
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -54,9 +54,10 @@ jobs:
       matrix:
         platforms: [amd64,arm64]
     runs-on:
-      - self-hosted-withcache
-      - ${{ matrix.platforms }}
-      - ${{ github.actor }}
+      - codebuild-singnet-das-${{ matrix.platforms }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - compile-${{ matrix.platforms }}
+    env:
+      HOME: ${{ vars.AWS_HOME }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -91,9 +92,8 @@ jobs:
       matrix:
         platforms: [amd64,arm64]
     runs-on:
-      - self-hosted-withcache
-      - ${{ matrix.platforms }}
-      - ${{ github.actor }}
+      - codebuild-singnet-das-${{ matrix.platforms }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - docker-${{ matrix.platforms }}
     if: needs.determine-version.outputs.version_exists != 'true'
     steps:
       - name: Checkout code
@@ -142,7 +142,7 @@ jobs:
     secrets: inherit
 
   publish-docker-image-manifest:
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     needs:
       - build-push-docker-image
       - compile-source-code

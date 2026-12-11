@@ -34,7 +34,7 @@ jobs:
   report:
     needs: [format-check, unit-tests]
     if: always()
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     outputs:
       failed_job: ${{ steps.failed-job.outputs.name }}
     steps:
