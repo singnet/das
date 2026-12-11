@@ -17,8 +17,10 @@
 #include "FitnessFunctionRegistry.h"
 #include "HttpCommandProxyFactory.h"
 #include "JsonConfig.h"
+#include "Link.h"
 #include "LinkCreationProxy.h"
 #include "LinkCreatorRegistry.h"
+#include "Node.h"
 #include "PatternMatchingQueryProxy.h"
 #include "PortPool.h"
 #include "QueryAnswer.h"
@@ -659,21 +661,230 @@ TEST(BusCommandRouterProcessorTest, http_add_and_delete_atom) {
     auto router_processor = make_shared<BusCommandRouterProcessor>();
 
     string error;
-    auto add_proxy = HttpCommandProxyFactory::create(
-        HttpCommandProxyFactory::ADD_ATOM,
-        {{"add_atom",
-          {{"kind", "node"}, {"atom_type", "Symbol"}, {"name", "\"http_router_add_atom_probe\""}}}},
-        error);
+    auto add_proxy = HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM,
+                                                     {{"add_atom",
+                                                       {{"atom_type", "Symbol"},
+                                                        {"name", "\"http_router_add_atom_probe\""},
+                                                        {"custom_attribute", "probe"},
+                                                        {"custom_attribute_number", 0.4}}}},
+                                                     error);
     ASSERT_NE(add_proxy, nullptr) << error;
 
     const string handle = router_processor->execute_atomdb_cmd("add_atom", add_proxy->get_args()[1]);
     EXPECT_FALSE(handle.empty());
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_EQ(atom->custom_attributes.get<string>("custom_attribute"), "probe");
+    EXPECT_DOUBLE_EQ(atom->custom_attributes.get<double>("custom_attribute_number"), 0.4);
+    EXPECT_FALSE(atom->is_toplevel);
 
     auto delete_proxy = HttpCommandProxyFactory::create(
         HttpCommandProxyFactory::DELETE_ATOM, {{"delete_atom", {{"handle", handle}}}}, error);
     ASSERT_NE(delete_proxy, nullptr) << error;
     EXPECT_EQ(router_processor->execute_atomdb_cmd("delete_atom", delete_proxy->get_args()[1]),
               "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, http_add_atom_integer_custom_attributes) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    string error;
+    auto add_proxy = HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM,
+                                                     {{"add_atom",
+                                                       {{"atom_type", "Symbol"},
+                                                        {"name", "\"http_router_integer_attrs\""},
+                                                        {"zero", 0},
+                                                        {"one", 1},
+                                                        {"minus_one", -1}}}},
+                                                     error);
+    ASSERT_NE(add_proxy, nullptr) << error;
+
+    const string handle = router_processor->execute_atomdb_cmd("add_atom", add_proxy->get_args()[1]);
+    EXPECT_FALSE(handle.empty());
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_EQ(atom->custom_attributes.get<long>("zero"), 0L);
+    EXPECT_EQ(atom->custom_attributes.get<long>("one"), 1L);
+    EXPECT_EQ(atom->custom_attributes.get<long>("minus_one"), -1L);
+    EXPECT_EQ(atom->custom_attributes.get_ptr<unsigned int>("zero"), nullptr);
+    EXPECT_EQ(atom->custom_attributes.get_ptr<unsigned int>("one"), nullptr);
+    EXPECT_EQ(atom->custom_attributes.get_ptr<unsigned int>("minus_one"), nullptr);
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd("delete_atom", json({{"handle", handle}}).dump()),
+              "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_rejects_caller_metta_expression) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string payload =
+        R"json({"atom_type":"Expression","targets":[{"atom_type":"Symbol","name":"f"},{"atom_type":"Symbol","name":"a"}],"metta_expression":"(g b)"})json";
+
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", payload);
+        FAIL() << "caller-supplied metta_expression must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()), "add_atom.metta_expression cannot be set by the caller");
+    }
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_metta_keeps_generated_expression) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string expression = "(Similarity \"router_metta_probe_a\" \"router_metta_probe_b\")";
+    const string handle =
+        router_processor->execute_atomdb_cmd("add_atom", json({{"metta", expression}}).dump());
+
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_TRUE(atom->is_toplevel);
+    EXPECT_EQ(atom->custom_attributes.get<string>("metta_expression"), expression);
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd(
+                  "delete_atom", json({{"handle", handle}, {"delete_link_targets", true}}).dump()),
+              "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_nested_metta_target_is_not_toplevel) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string payload = R"json({"atom_type":"Expression","targets":[{"metta":"(f a)"}]})json";
+    const string outer_handle = router_processor->execute_atomdb_cmd("add_atom", payload);
+
+    auto outer =
+        dynamic_pointer_cast<atoms::Link>(AtomDBSingleton::get_instance()->get_atom(outer_handle));
+    ASSERT_NE(outer, nullptr);
+    EXPECT_TRUE(outer->is_toplevel);
+    ASSERT_EQ(outer->targets.size(), 1u);
+
+    auto inner =
+        dynamic_pointer_cast<atoms::Link>(AtomDBSingleton::get_instance()->get_atom(outer->targets[0]));
+    ASSERT_NE(inner, nullptr);
+    EXPECT_FALSE(inner->is_toplevel);
+    EXPECT_EQ(inner->custom_attributes.get<string>("metta_expression"), "(f a)");
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd(
+                  "delete_atom", json({{"handle", outer_handle}, {"delete_link_targets", true}}).dump()),
+              "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_invalid_custom_attribute_does_not_store_sibling) {
+    const json add_atom = json::parse(
+        R"json({"atom_type":"Link","targets":[{"atom_type":"Symbol","name":"partial_probe"},{"atom_type":"Symbol","name":"bad_probe","extra":[]}]})json");
+
+    string error;
+    auto proxy = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM, {{"add_atom", add_atom}}, error);
+    EXPECT_EQ(proxy, nullptr);
+    EXPECT_EQ(error, "params.add_atom.targets.extra must be a string, number or bool");
+
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    auto db = AtomDBSingleton::get_instance();
+    const atoms::Node partial("Symbol", "partial_probe");
+    const atoms::Node bad("Symbol", "bad_probe");
+    db->delete_atom(partial.handle(), false);
+    db->delete_atom(bad.handle(), false);
+
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", add_atom.dump());
+        FAIL() << "array custom attribute must be rejected";
+    } catch (const runtime_error& caught) {
+        EXPECT_EQ(string(caught.what()), "add_atom.targets.extra must be a string, number or bool");
+    }
+    EXPECT_FALSE(db->node_exists(partial.handle()));
+    EXPECT_FALSE(db->node_exists(bad.handle()));
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_rejects_object_custom_attribute) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string payload = R"({"atom_type":"Symbol","name":"x","metadata":{"source":"test"}})";
+
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", payload);
+        FAIL() << "nested custom attribute must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()), "add_atom.metadata must be a string, number or bool");
+    }
+}
+
+TEST(BusCommandRouterProcessorTest, http_add_nested_link) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    string error;
+
+    auto existing_proxy = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom", {{"atom_type", "Symbol"}, {"name", "\"existing\""}}}},
+        error);
+    ASSERT_NE(existing_proxy, nullptr) << error;
+    const string existing_handle =
+        router_processor->execute_atomdb_cmd("add_atom", existing_proxy->get_args()[1]);
+
+    auto leaf_proxy =
+        HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM,
+                                        {{"add_atom", {{"atom_type", "Symbol"}, {"name", "\"leaf\""}}}},
+                                        error);
+    ASSERT_NE(leaf_proxy, nullptr) << error;
+    const string leaf_handle =
+        router_processor->execute_atomdb_cmd("add_atom", leaf_proxy->get_args()[1]);
+
+    const json params = {
+        {"add_atom",
+         {{"atom_type", "Expression"},
+          {"custom_attribute_number", 0.2},
+          {"targets",
+           json::array({json{{"atom_type", "Symbol"},
+                             {"name", "\"nested_human\""},
+                             {"custom_attribute", "probe"}},
+                        existing_handle,
+                        json{{"atom_type", "Expression"},
+                             {"targets",
+                              json::array({json{{"atom_type", "Symbol"}, {"name", "\"inner_symbol\""}},
+                                           leaf_handle})}}})}}}};
+
+    auto add_proxy = HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM, params, error);
+    ASSERT_NE(add_proxy, nullptr) << error;
+
+    const string handle = router_processor->execute_atomdb_cmd("add_atom", add_proxy->get_args()[1]);
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    auto link = std::dynamic_pointer_cast<atoms::Link>(atom);
+    ASSERT_NE(link, nullptr);
+    ASSERT_EQ(link->targets.size(), 3u);
+    EXPECT_TRUE(link->is_toplevel);
+    EXPECT_EQ(link->targets[1], existing_handle);
+    EXPECT_DOUBLE_EQ(link->custom_attributes.get<double>("custom_attribute_number"), 0.2);
+
+    auto nested_node = std::dynamic_pointer_cast<atoms::Node>(
+        AtomDBSingleton::get_instance()->get_atom(link->targets[0]));
+    ASSERT_NE(nested_node, nullptr);
+    EXPECT_EQ(nested_node->name, "\"nested_human\"");
+    EXPECT_FALSE(nested_node->is_toplevel);
+    EXPECT_EQ(nested_node->custom_attributes.get<string>("custom_attribute"), "probe");
+
+    auto nested_link = std::dynamic_pointer_cast<atoms::Link>(
+        AtomDBSingleton::get_instance()->get_atom(link->targets[2]));
+    ASSERT_NE(nested_link, nullptr);
+    EXPECT_FALSE(nested_link->is_toplevel);
+    ASSERT_EQ(nested_link->targets.size(), 2u);
+    EXPECT_EQ(nested_link->targets[1], leaf_handle);
+
+    auto inner_symbol = std::dynamic_pointer_cast<atoms::Node>(
+        AtomDBSingleton::get_instance()->get_atom(nested_link->targets[0]));
+    ASSERT_NE(inner_symbol, nullptr);
+    EXPECT_EQ(inner_symbol->name, "\"inner_symbol\"");
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd("delete_atom", json({{"handle", handle}}).dump()),
+              "deleted");
+    EXPECT_EQ(router_processor->execute_atomdb_cmd("delete_atom",
+                                                   json({{"handle", nested_link->handle()}}).dump()),
+              "deleted");
+    EXPECT_EQ(router_processor->execute_atomdb_cmd("delete_atom",
+                                                   json({{"handle", nested_node->handle()}}).dump()),
+              "deleted");
+    EXPECT_EQ(router_processor->execute_atomdb_cmd("delete_atom",
+                                                   json({{"handle", inner_symbol->handle()}}).dump()),
+              "deleted");
+    EXPECT_EQ(
+        router_processor->execute_atomdb_cmd("delete_atom", json({{"handle", existing_handle}}).dump()),
+        "deleted");
+    EXPECT_EQ(
+        router_processor->execute_atomdb_cmd("delete_atom", json({{"handle", leaf_handle}}).dump()),
+        "deleted");
 }
 
 TEST(HttpCommandProxyFactoryTest, create_query_sets_params_onto_proxy_defaults) {
@@ -976,52 +1187,73 @@ TEST(HttpCommandProxyFactoryTest, create_add_atom_builds_node_and_link_args) {
     string error;
     auto node_proxy = HttpCommandProxyFactory::create(
         HttpCommandProxyFactory::ADD_ATOM,
-        {{"add_atom", {{"kind", "node"}, {"atom_type", "Symbol"}, {"name", "\"human\""}}}},
+        {{"add_atom", {{"atom_type", "Symbol"}, {"name", "\"human\""}, {"custom_attribute", "probe"}}}},
         error);
     ASSERT_NE(node_proxy, nullptr) << error;
     EXPECT_EQ(node_proxy->get_args()[0], "add_atom");
     const json node_spec = json::parse(node_proxy->get_args()[1]);
-    EXPECT_EQ(node_spec["kind"], "node");
+    EXPECT_FALSE(node_spec.contains("kind"));
     EXPECT_EQ(node_spec["atom_type"], "Symbol");
     EXPECT_EQ(node_spec["name"], "\"human\"");
+    EXPECT_EQ(node_spec["custom_attribute"], "probe");
     EXPECT_FALSE(node_spec.contains("is_toplevel"));
 
-    auto link_proxy =
-        HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM,
-                                        {{"add_atom",
-                                          {{"kind", "link"},
-                                           {"atom_type", "Expression"},
-                                           {"targets", json::array({"handle-a", "handle-b"})},
-                                           {"is_toplevel", true}}}},
-                                        error);
+    auto link_proxy = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom",
+          {{"atom_type", "Expression"},
+           {"targets", json::array({"handle-a", json{{"atom_type", "Symbol"}, {"name", "\"human\""}}})},
+           {"is_toplevel", true},
+           {"custom_attribute_number", 0.9}}}},
+        error);
     ASSERT_NE(link_proxy, nullptr) << error;
     const json link_spec = json::parse(link_proxy->get_args()[1]);
-    EXPECT_EQ(link_spec["kind"], "link");
+    EXPECT_FALSE(link_spec.contains("kind"));
     ASSERT_EQ(link_spec["targets"].size(), 2u);
     EXPECT_EQ(link_spec["targets"][0], "handle-a");
+    EXPECT_EQ(link_spec["targets"][1]["atom_type"], "Symbol");
+    EXPECT_EQ(link_spec["targets"][1]["name"], "\"human\"");
     EXPECT_TRUE(link_spec["is_toplevel"].get<bool>());
+    EXPECT_DOUBLE_EQ(link_spec["custom_attribute_number"].get<double>(), 0.9);
 }
 
-TEST(HttpCommandProxyFactoryTest, create_add_atom_requires_kind_and_fields) {
+TEST(HttpCommandProxyFactoryTest, create_add_atom_requires_name_or_targets) {
     string error;
     auto missing =
         HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM, json::object(), error);
     EXPECT_EQ(missing, nullptr);
     EXPECT_NE(error.find("params.add_atom"), string::npos);
 
-    auto bad_kind = HttpCommandProxyFactory::create(
+    auto both = HttpCommandProxyFactory::create(
         HttpCommandProxyFactory::ADD_ATOM,
-        {{"add_atom", {{"kind", "atom"}, {"atom_type", "Symbol"}, {"name", "x"}}}},
+        {{"add_atom",
+          {{"atom_type", "Expression"}, {"name", "x"}, {"targets", json::array({"handle-a"})}}}},
         error);
-    EXPECT_EQ(bad_kind, nullptr);
-    EXPECT_NE(error.find("kind"), string::npos);
+    EXPECT_EQ(both, nullptr);
+    EXPECT_NE(error.find("name"), string::npos);
 
-    auto missing_targets =
-        HttpCommandProxyFactory::create(HttpCommandProxyFactory::ADD_ATOM,
-                                        {{"add_atom", {{"kind", "link"}, {"atom_type", "Expression"}}}},
-                                        error);
-    EXPECT_EQ(missing_targets, nullptr);
+    auto missing_shape = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM, {{"add_atom", {{"atom_type", "Expression"}}}}, error);
+    EXPECT_EQ(missing_shape, nullptr);
+    EXPECT_NE(error.find("name"), string::npos);
+
+    auto bad_target = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom", {{"atom_type", "Expression"}, {"targets", json::array({1})}}}},
+        error);
+    EXPECT_EQ(bad_target, nullptr);
     EXPECT_NE(error.find("targets"), string::npos);
+
+    auto bad_nested = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom",
+          {{"atom_type", "Expression"},
+           {"targets",
+            json::array(
+                {json{{"atom_type", "Symbol"}, {"name", "x"}, {"targets", json::array({"h"})}}})}}}},
+        error);
+    EXPECT_EQ(bad_nested, nullptr);
+    EXPECT_NE(error.find("name"), string::npos);
 }
 
 TEST(HttpCommandProxyFactoryTest, create_add_and_delete_atom_accept_metta) {
@@ -1035,9 +1267,17 @@ TEST(HttpCommandProxyFactoryTest, create_add_and_delete_atom_accept_metta) {
     EXPECT_EQ(add_spec["metta"], "(Similarity \"human\" \"monkey\")");
     EXPECT_FALSE(add_spec.contains("kind"));
 
+    auto with_attribute = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom", {{"metta", "(Similarity \"human\" \"monkey\")"}, {"custom_attribute", "probe"}}}},
+        error);
+    ASSERT_NE(with_attribute, nullptr) << error;
+    const json attributed = json::parse(with_attribute->get_args()[1]);
+    EXPECT_EQ(attributed["custom_attribute"], "probe");
+
     auto mixed = HttpCommandProxyFactory::create(
         HttpCommandProxyFactory::ADD_ATOM,
-        {{"add_atom", {{"metta", "(Similarity \"human\" \"monkey\")"}, {"kind", "node"}}}},
+        {{"add_atom", {{"metta", "(Similarity \"human\" \"monkey\")"}, {"name", "human"}}}},
         error);
     EXPECT_EQ(mixed, nullptr);
     EXPECT_NE(error.find("metta"), string::npos);

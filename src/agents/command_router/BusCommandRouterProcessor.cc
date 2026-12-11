@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
+#include <limits>
 #include <variant>
 
 #include "AtomDBSingleton.h"
@@ -14,6 +16,7 @@
 #include "PatternMatchingQueryProxy.h"
 #include "PortPool.h"
 #include "QueryEvolutionProxy.h"
+#include "RouterSpec.h"
 #include "ServiceBusSingleton.h"
 #include "SystemParametersSingleton.h"
 #include "Utils.h"
@@ -414,6 +417,49 @@ bool optional_bool(const json& spec, const string& key, bool default_value) {
     return spec[key].get<bool>();
 }
 
+PropertyValue json_value_to_property(const json& value, const string& path) {
+    if (value.is_string()) {
+        return value.get<string>();
+    }
+    if (value.is_boolean()) {
+        return value.get<bool>();
+    }
+    if (value.is_number_unsigned()) {
+        const uint64_t number = value.get<uint64_t>();
+        if (number > static_cast<uint64_t>(numeric_limits<long>::max())) {
+            RAISE_ERROR(path + " exceeds the range of a long");
+        }
+        return static_cast<long>(number);
+    }
+    if (value.is_number_integer()) {
+        return static_cast<long>(value.get<int64_t>());
+    }
+    if (value.is_number_float()) {
+        return value.get<double>();
+    }
+    RAISE_ERROR(path + " must be a string, number or bool");
+    return string("");
+}
+
+bool is_reserved_key(const string& key) {
+    return key == "metta" || key == "atom_type" || key == "name" || key == "targets" ||
+           key == "is_toplevel";
+}
+
+// Every key that is not part of the spec format itself becomes a custom attribute.
+Properties extract_custom_attributes(const json& spec, const string& path) {
+    Properties attributes;
+    for (const auto& field : spec.items()) {
+        // metta_expression is filled by the MeTTa parser.
+        if (field.key() == "metta_expression") {
+            RAISE_ERROR(path + ".metta_expression cannot be set by the caller");
+        }
+        if (!is_reserved_key(field.key())) {
+            attributes[field.key()] = json_value_to_property(field.value(), path + "." + field.key());
+        }
+    }
+    return attributes;
+}
 }  // namespace
 
 string BusCommandRouterProcessor::execute_atomdb_cmd(const string& command, const string& arg) {
@@ -436,52 +482,52 @@ void BusCommandRouterProcessor::handle_add_atom(shared_ptr<BusCommandRouterProxy
 
 string BusCommandRouterProcessor::add_atom(const string& arg) {
     json spec = parse_atom_arg(arg);
-    if (spec.contains("metta")) {
-        if (!spec["metta"].is_string() || spec["metta"].get_ref<const string&>().empty()) {
-            RAISE_ERROR("add_atom.metta must be a non-empty string");
-        }
-        if (spec.contains("kind")) {
-            RAISE_ERROR("add_atom.metta cannot be combined with kind");
-        }
-        return add_metta_expression(*this->atomdb, spec["metta"].get<string>());
+    string error_message;
+    if (!validate_add_atom_spec(spec, "add_atom", error_message)) {
+        RAISE_ERROR(error_message);
     }
-    if (!spec.contains("kind") || !spec["kind"].is_string()) {
-        RAISE_ERROR("add_atom.kind must be \"node\" or \"link\"");
-    }
-    const string kind = spec["kind"].get<string>();
-    if (!spec.contains("atom_type") || !spec["atom_type"].is_string() ||
-        spec["atom_type"].get_ref<const string&>().empty()) {
-        RAISE_ERROR("add_atom.atom_type must be a non-empty string");
-    }
-    const string atom_type = spec["atom_type"].get<string>();
+    return add_atom_recursive(spec, "add_atom");
+}
 
+string command_router::BusCommandRouterProcessor::add_atom_recursive(const json& spec,
+                                                                     const string& path,
+                                                                     bool toplevel) {
+    const Properties custom_attributes = extract_custom_attributes(spec, path);
+
+    if (spec.contains("metta")) {
+        const string handle = add_metta_expression(
+            *this->atomdb, spec["metta"].get<string>(), custom_attributes, toplevel);
+        if (handle.empty()) {
+            RAISE_ERROR(path + " produced an empty handle");
+        }
+        return handle;
+    }
+
+    const string atom_type = spec["atom_type"].get<string>();
     string handle;
-    if (kind == "node") {
-        if (!spec.contains("name") || !spec["name"].is_string() ||
-            spec["name"].get_ref<const string&>().empty()) {
-            RAISE_ERROR("add_atom.name must be a non-empty string");
-        }
-        Node node(atom_type, spec["name"].get<string>(), optional_bool(spec, "is_toplevel", false));
+    if (spec.contains("name")) {
+        Node node(atom_type,
+                  spec["name"].get<string>(),
+                  optional_bool(spec, "is_toplevel", false),
+                  custom_attributes);
         handle = this->atomdb->add_node(&node);
-    } else if (kind == "link") {
-        if (!spec.contains("targets") || !spec["targets"].is_array() || spec["targets"].empty()) {
-            RAISE_ERROR("add_atom.targets must be a non-empty array of strings");
-        }
+    } else {
         vector<string> targets;
         targets.reserve(spec["targets"].size());
+        const string child_path = path + ".targets";
         for (const auto& target : spec["targets"]) {
-            if (!target.is_string() || target.get_ref<const string&>().empty()) {
-                RAISE_ERROR("add_atom.targets entries must be non-empty strings");
+            if (target.is_string()) {
+                targets.push_back(target.get<string>());
+            } else {
+                targets.push_back(add_atom_recursive(target, child_path, false));
             }
-            targets.push_back(target.get<string>());
         }
-        Link link(atom_type, targets, optional_bool(spec, "is_toplevel", true));
+        Link link(atom_type, targets, optional_bool(spec, "is_toplevel", toplevel), custom_attributes);
         handle = this->atomdb->add_link(&link);
-    } else {
-        RAISE_ERROR("add_atom.kind must be \"node\" or \"link\"");
     }
+
     if (handle.empty()) {
-        RAISE_ERROR("AtomDB add returned an empty handle");
+        RAISE_ERROR(path + " produced an empty handle");
     }
     return handle;
 }
