@@ -203,7 +203,10 @@ else
 
   if [[ -n "${TOOLCHAIN_ARCHIVE}" ]]; then
     echo "[INFO] Saving compiled libraries to ${TOOLCHAIN_ARCHIVE}..."
-    sudo tar czf "${TOOLCHAIN_ARCHIVE}.tmp" -C /usr/local bin include lib
+    lib_dirs=()
+    [[ -d /usr/local/lib ]] && lib_dirs+=(lib)
+    [[ -d /usr/local/lib64 ]] && lib_dirs+=(lib64)
+    sudo tar czf "${TOOLCHAIN_ARCHIVE}.tmp" -C /usr/local bin include "${lib_dirs[@]}"
     sudo chown "$(id -u):$(id -g)" "${TOOLCHAIN_ARCHIVE}.tmp"
     mv "${TOOLCHAIN_ARCHIVE}.tmp" "${TOOLCHAIN_ARCHIVE}"
     if [[ "${TOOLCHAIN_CACHE_IS_S3}" -eq 1 ]]; then
@@ -211,6 +214,10 @@ else
       aws s3 cp "${TOOLCHAIN_ARCHIVE}" "${TOOLCHAIN_OBJECT}" --only-show-errors
     fi
   fi
+fi
+
+if [[ -n "${GITHUB_ENV:-}" ]]; then
+  echo "LIBRARY_PATH=/usr/local/lib:/usr/local/lib64" >> "${GITHUB_ENV}"
 fi
 
 echo "[INFO] Setup finished."
