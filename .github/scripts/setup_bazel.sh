@@ -70,7 +70,9 @@ sudo mv "buildifier-${ARCH}" "${BAZEL_DIR}/buildifier"
 sudo chmod +x "${BAZEL_DIR}/"*
 
 TOOLCHAIN_ARCHIVE=""
-if [[ -n "${TOOLCHAIN_CACHE_DIR}" ]]; then
+TOOLCHAIN_OBJECT=""
+TOOLCHAIN_CACHE_IS_S3=0
+if [[ -n "${TOOLCHAIN_CACHE_DIR}" ]]; then ## Checks this conditional and for check if the declared assets on the list, match the asset files in the assets folder.
   for asset in "${TOOLCHAIN_ASSETS[@]}"; do
     if [[ ! -f "${ASSETS_DIR}/${asset}" ]]; then
       echo "[ERROR] ${ASSETS_DIR}/${asset} not found."
@@ -78,21 +80,33 @@ if [[ -n "${TOOLCHAIN_CACHE_DIR}" ]]; then
     fi
   done
 
-  mkdir -p "${TOOLCHAIN_CACHE_DIR}"
   TOOLCHAIN_KEY="$(
     {
       echo "v${TOOLCHAIN_VERSION} ${ARCH}"
       (cd "${ASSETS_DIR}" && sha256sum "${TOOLCHAIN_ASSETS[@]}")
     } | sha256sum | cut -d ' ' -f 1
   )"
-  TOOLCHAIN_ARCHIVE="${TOOLCHAIN_CACHE_DIR}/toolchain-${ARCH}-${TOOLCHAIN_KEY}.tar.gz"
+  TOOLCHAIN_NAME="toolchain-${ARCH}-${TOOLCHAIN_KEY}.tar.gz" ## Creates and declares a name for the toolchain package, with a unique hashed key.
+
+  if [[ "${TOOLCHAIN_CACHE_DIR}" == s3://* ]]; then ## Copies toolchain cache from S3
+    TOOLCHAIN_CACHE_IS_S3=1
+    TOOLCHAIN_OBJECT="${TOOLCHAIN_CACHE_DIR%/}/${TOOLCHAIN_NAME}"
+    TOOLCHAIN_ARCHIVE="${TMP_DIR}/${TOOLCHAIN_NAME}"
+    if aws s3 ls "${TOOLCHAIN_OBJECT}" >/dev/null 2>&1; then
+      echo "[INFO] Downloading prebuilt libraries from ${TOOLCHAIN_OBJECT}..."
+      aws s3 cp "${TOOLCHAIN_OBJECT}" "${TOOLCHAIN_ARCHIVE}" --only-show-errors
+    fi
+  else
+    mkdir -p "${TOOLCHAIN_CACHE_DIR}"
+    TOOLCHAIN_ARCHIVE="${TOOLCHAIN_CACHE_DIR}/${TOOLCHAIN_NAME}"
+  fi
 fi
 
 if [[ -n "${TOOLCHAIN_ARCHIVE}" && -f "${TOOLCHAIN_ARCHIVE}" ]]; then
   echo "[INFO] Restoring prebuilt libraries from ${TOOLCHAIN_ARCHIVE}..."
   sudo tar xzf "${TOOLCHAIN_ARCHIVE}" -C /usr/local
 
-  printf '%s\n' /usr/local/lib /usr/local/lib64 | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
+  printf '%s\n' /usr/local/lib /usr/local/lib64 | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null ## Prints /usr/local/lib and /usr/local/lib64 as valid library paths for 'ld.so' in Amazon Linux
   sudo ldconfig
 else
   echo "[INFO] Installing hiredis-cluster (Redis client)..."
@@ -193,6 +207,10 @@ else
     sudo tar czf "${TOOLCHAIN_ARCHIVE}.tmp" -C /usr/local bin include lib
     sudo chown "$(id -u):$(id -g)" "${TOOLCHAIN_ARCHIVE}.tmp"
     mv "${TOOLCHAIN_ARCHIVE}.tmp" "${TOOLCHAIN_ARCHIVE}"
+    if [[ "${TOOLCHAIN_CACHE_IS_S3}" -eq 1 ]]; then
+      echo "[INFO] Uploading ${TOOLCHAIN_OBJECT}..."
+      aws s3 cp "${TOOLCHAIN_ARCHIVE}" "${TOOLCHAIN_OBJECT}" --only-show-errors
+    fi
   fi
 fi
 
