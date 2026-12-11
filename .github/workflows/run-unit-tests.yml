@@ -31,6 +31,7 @@ jobs:
         run: .github/scripts/setup_bazel.sh --toolchain-cache-dir "$S3_TOOLCHAIN_CACHE_AMD64"
 
       - name: Retrieve cache from S3
+        continue-on-error: true
         run: .github/scripts/aws_s3_cache.sh RETRIEVE
 
       - name: Starting Redis and MongoDB
@@ -102,6 +103,7 @@ jobs:
 
       - name: Save cache to S3
         if: ${{ always() && !cancelled() }}
+        continue-on-error: true
         env: 
           HOME: ${{ vars.AWS_HOME }}
           S3_CACHE_AMD64: ${{ secrets.S3_CACHE_AMD64 }}
