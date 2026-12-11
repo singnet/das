@@ -23,7 +23,11 @@ while [[ $# -gt 0 ]]; do
     --toolchain-cache-dir)
       TOOLCHAIN_CACHE_DIR="${2:-}"
       if [[ -z "${TOOLCHAIN_CACHE_DIR}" ]]; then
-        echo "[ERROR] --toolchain-cache-dir requires a directory."
+        echo "[ERROR] --toolchain-cache-dir requires an s3:// URI. S3_TOOLCHAIN_CACHE_AMD64 is empty."
+        exit 1
+      fi
+      if [[ "${TOOLCHAIN_CACHE_DIR}" != s3://* ]]; then
+        echo "[ERROR] --toolchain-cache-dir must be an s3:// URI, got: ${TOOLCHAIN_CACHE_DIR}"
         exit 1
       fi
       shift 2
@@ -88,17 +92,12 @@ if [[ -n "${TOOLCHAIN_CACHE_DIR}" ]]; then ## Checks this conditional and for ch
   )"
   TOOLCHAIN_NAME="toolchain-${ARCH}-${TOOLCHAIN_KEY}.tar.gz" ## Creates and declares a name for the toolchain package, with a unique hashed key.
 
-  if [[ "${TOOLCHAIN_CACHE_DIR}" == s3://* ]]; then ## Copies toolchain cache from S3
-    TOOLCHAIN_CACHE_IS_S3=1
-    TOOLCHAIN_OBJECT="${TOOLCHAIN_CACHE_DIR%/}/${TOOLCHAIN_NAME}"
-    TOOLCHAIN_ARCHIVE="${TMP_DIR}/${TOOLCHAIN_NAME}"
-    if aws s3 ls "${TOOLCHAIN_OBJECT}" >/dev/null 2>&1; then
-      echo "[INFO] Downloading prebuilt libraries from ${TOOLCHAIN_OBJECT}..."
-      aws s3 cp "${TOOLCHAIN_OBJECT}" "${TOOLCHAIN_ARCHIVE}" --only-show-errors
-    fi
-  else
-    mkdir -p "${TOOLCHAIN_CACHE_DIR}"
-    TOOLCHAIN_ARCHIVE="${TOOLCHAIN_CACHE_DIR}/${TOOLCHAIN_NAME}"
+  TOOLCHAIN_CACHE_IS_S3=1
+  TOOLCHAIN_OBJECT="${TOOLCHAIN_CACHE_DIR%/}/${TOOLCHAIN_NAME}"
+  TOOLCHAIN_ARCHIVE="${TMP_DIR}/${TOOLCHAIN_NAME}"
+  if aws s3 ls "${TOOLCHAIN_OBJECT}" >/dev/null 2>&1; then
+    echo "[INFO] Downloading prebuilt libraries from ${TOOLCHAIN_OBJECT}..."
+    aws s3 cp "${TOOLCHAIN_OBJECT}" "${TOOLCHAIN_ARCHIVE}" --only-show-errors
   fi
 fi
 
