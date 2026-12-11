@@ -58,7 +58,7 @@ jobs:
           EOF
 
       - name: Starting Redis and MongoDB
-        run: das-cli db start
+        run: .github/scripts/start_redis_mongo.sh
 
       - name: Load Knowledge Base
         run: das-cli metta load /tmp/animals.metta

@@ -37,7 +37,7 @@ jobs:
         run: curl https://raw.githubusercontent.com/singnet/das-toolbox/refs/heads/master/das-cli/src/examples/data/animals.metta -o /tmp/animals.metta
 
       - name: Starting Redis and MongoDB
-        run: ./github/scripts/start_redis_mongo.sh
+        run: .github/scripts/start_redis_mongo.sh
 
       - name: Setup bazel
         run: .github/scripts/setup_bazel.sh
