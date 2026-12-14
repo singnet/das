@@ -85,18 +85,6 @@ HOST_ARCH=$(detect_host_arch)
 check_dependencies() {
     local missing=0
 
-    # Check das-cli
-    if ! command -v das-cli &>/dev/null; then
-        echo "Error: 'das-cli' is not installed or not found in your PATH."
-        missing=1
-    fi
-
-    if ! das-cli --version | grep -q "0.4.14"; then
-        echo -e "\r\033[K${YELLOW}Warning: das-cli version 0.4.14 is required for this script.${RESET}"
-        echo "Please install das-cli version 0.4.14."
-        missing=1
-    fi
-
     # Check Python 3
     if command -v python3 &>/dev/null; then
         PYTHON_CMD="python3"
@@ -213,26 +201,58 @@ init_environment() {
 
     ./src/scripts/docker_image_build.sh  > /dev/null 2>&1
 
-    # Redis and MongoDB
-    DAS_REDIS_HOSTNAME="localhost"
-    DAS_REDIS_PORT="29000"
-    DAS_USE_REDIS_CLUSTER="false"
-    DAS_MONGODB_HOSTNAME="localhost"
-    DAS_MONGODB_PORT="28000"
-    DAS_MONGODB_USERNAME="dbadmin"
-    DAS_MONGODB_PASSWORD="dassecret"
-    JUPYTER_NOTEBOOK_PORT="8888"
+    export DAS_REDIS_HOSTNAME="localhost"
+    export DAS_REDIS_PORT="29000"
+    export DAS_USE_REDIS_CLUSTER="false"
+    export DAS_MONGODB_HOSTNAME="localhost"
+    export DAS_MONGODB_PORT="28000"
+    export DAS_MONGODB_USERNAME="dbadmin"
+    export DAS_MONGODB_PASSWORD="dassecret"
     ATTENTION_BROKER_PORT="40001"
-    QUERY_AGENT_PORT="40002"
-    LINK_CREATION_PORT="40003"
-    echo -e "$DAS_REDIS_PORT\nN\n$DAS_MONGODB_PORT\n$DAS_MONGODB_USERNAME\n$DAS_MONGODB_PASSWORD\nN\n$JUPYTER_NOTEBOOK_PORT\n$ATTENTION_BROKER_PORT\n$QUERY_AGENT_PORT\n$LINK_CREATION_PORT\n\n\n\n\n\n\n\n\n" | das-cli config set > /dev/null
-    das-cli db stop > /dev/null
-    das-cli db start
-    das-cli metta load "$METTA_PATH"
-    
-    # Attention Broker
-    das-cli attention-broker stop > /dev/null
-    das-cli attention-broker start 
+
+    repo_root="$(pwd)"
+    bash "${repo_root}/.github/scripts/start_redis_mongo.sh"
+
+    if [[ ! -x "${repo_root}/src/bazel-bin/db_loader" || ! -x "${repo_root}/src/bazel-bin/attention_broker_service" ]]; then
+        (
+            cd "${repo_root}/src"
+            ./scripts/bazel_exec.sh build --noshow_progress //:db_loader //:attention_broker_service
+        )
+    fi
+
+    loader_config="$(mktemp)"
+    python3 - "$loader_config" <<'PY'
+import json
+import sys
+
+destination = sys.argv[1]
+with open("config/das.json") as handle:
+    config = json.load(handle)
+config["atomdb"]["redis"]["endpoint"] = "localhost:29000"
+config["atomdb"]["mongodb"]["endpoint"] = "localhost:28000"
+config["atomdb"]["mongodb"]["username"] = "dbadmin"
+config["atomdb"]["mongodb"]["password"] = "dassecret"
+with open(destination, "w") as handle:
+    json.dump(config, handle)
+PY
+    "${repo_root}/src/bazel-bin/db_loader" --config="${loader_config}" --file="${METTA_PATH}" --threads=1
+    rm -f "${loader_config}"
+
+    if [[ -f /tmp/attention_broker_benchmark.pid ]]; then
+        old_pid="$(cat /tmp/attention_broker_benchmark.pid)"
+        if [[ "${old_pid}" =~ ^[0-9]+$ ]]; then
+            kill "${old_pid}" >/dev/null 2>&1 || true
+        fi
+        rm -f /tmp/attention_broker_benchmark.pid
+    fi
+    "${repo_root}/src/bazel-bin/attention_broker_service" "0.0.0.0:${ATTENTION_BROKER_PORT}" >/tmp/attention_broker_benchmark.log 2>&1 &
+    echo $! > /tmp/attention_broker_benchmark.pid
+    for _ in $(seq 1 30); do
+        if (echo >/dev/tcp/127.0.0.1/"${ATTENTION_BROKER_PORT}") >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
     echo -e "\r\033[K${GREEN}Redis, MongoDB and Attention Broker initialization completed!${RESET}"
     
     # Query Agent

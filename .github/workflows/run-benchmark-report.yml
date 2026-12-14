@@ -11,19 +11,17 @@ on:
 
 jobs:
   benchmark_query_agent:
-    runs-on: self-hosted-withcache
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+    env:
+      HOME: ${{ vars.AWS_HOME }}
     outputs:
       benchmark_id: ${{ steps.run_benchmark.outputs.benchmark_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install requirements
-        run: |
-          sudo bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash"
-          sudo apt -y update
-          sudo apt -y install das-toolbox sqlite3
-          sudo das-cli update-version --version 0.4.14
+      - name: Setup bazel
+        run: .github/scripts/setup_bazel.sh
 
       - name: Clear benchmark output files
         run: rm -rf /tmp/query_agent_benchmark || true
@@ -47,7 +45,9 @@ jobs:
           path: /tmp/reports/query_agent
 
   benchmark_atomdb:
-    runs-on: self-hosted-withcache
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+    env:
+      HOME: ${{ vars.AWS_HOME }}
     outputs:
       benchmark_id: ${{ steps.run_benchmark.outputs.benchmark_id }}
     needs: benchmark_query_agent
@@ -55,12 +55,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install requirements
-        run: |
-          sudo bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash"
-          sudo apt -y update
-          sudo apt -y install das-toolbox sqlite3
-          sudo das-cli update-version --version 0.4.14
+      - name: Setup bazel
+        run: .github/scripts/setup_bazel.sh
 
       - name: Clear benchmark output files
         run: rm -rf /tmp/atomdb_benchmark || true
@@ -84,7 +80,7 @@ jobs:
           path: /tmp/reports/atomdb
 
   notify_query_agent:
-    runs-on: self-hosted-withcache
+    runs-on: ubuntu-latest
     needs: benchmark_query_agent
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -105,7 +101,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r .github/scripts/requirements.txt
+          pip install -r .github/python/requirements.txt
 
       - name: Download benchmark artifact
         uses: actions/download-artifact@v4
@@ -143,7 +139,7 @@ jobs:
             REPORT_TYPE="daily"
           fi
 
-          python .github/scripts/mattermost-benchmark-report.py \
+          python .github/python/mattermost-benchmark-report.py \
             --benchmark-id "$BENCHMARK_ID" \
             --title "$TITLE" \
             --details "$DETAILS" \
@@ -166,7 +162,7 @@ jobs:
           attachments-path: ./query_agent_benchmark/consolidated_report.txt
 
   notify_atomdb:
-    runs-on: self-hosted-withcache
+    runs-on: ubuntu-latest
     needs: benchmark_atomdb
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -187,7 +183,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r .github/scripts/requirements.txt
+          pip install -r .github/python/requirements.txt
 
       - name: Download benchmark artifact
         uses: actions/download-artifact@v4
@@ -225,7 +221,7 @@ jobs:
             REPORT_TYPE="daily"
           fi
 
-          python .github/scripts/mattermost-benchmark-report.py \
+          python .github/python/mattermost-benchmark-report.py \
             --benchmark-id "$BENCHMARK_ID" \
             --title "$TITLE" \
             --details "$DETAILS" \

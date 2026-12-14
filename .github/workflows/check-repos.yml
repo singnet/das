@@ -2,8 +2,8 @@
 name: Daily Repository Check
 
 on:
-  # schedule:
-  #   - cron: "0 4 * * *"
+  schedule:
+    - cron: "0 1 * * *"
 
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ jobs:
   notify-success:
     needs: ci
     if: success()
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - name: Send success notification
         uses: singnet/integration-github-mattermost@v0.2.0
@@ -30,7 +30,7 @@ jobs:
   notify-failure:
     needs: ci
     if: failure()
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - name: Send failure notification
         uses: singnet/integration-github-mattermost@v0.2.0

@@ -6,10 +6,9 @@ on:
 
 jobs:
   format-check:
-    runs-on:
-      - self-hosted
-      - amd64
-      - self-hosted-nocache
+    runs-on: codebuild-singnet-das-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+    env:
+      HOME: ${{ vars.AWS_HOME }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
