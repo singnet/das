@@ -180,13 +180,7 @@ function commit_and_push_changes() {
 
 function setup_gh_auth() {
  if ! gh auth status >/dev/null 2>&1; then 
-    gh auth refresh -h github.com -s user
-
-    gh auth setup-git
-  else
-    local gh_user
-    gh_user=$(gh api user | jq -r '.login')
-    print ":yellow:User ${gh_user} is logged in:/yellow:"
+    gh auth login -h github.com # Forcing GH Auth to web instead of PAT for better security. Web Auth is more controlled.
   fi
 }
 

@@ -10,7 +10,6 @@ source "$workdir/scripts/deployment/utils.sh"
 
 # GLOBAL VARIABLES
 required_commands=(git jq curl)
-github_token=$(load_or_request_github_token "$github_token_path")
 
 function trigger_workflow() {
     local inputs="$1"
