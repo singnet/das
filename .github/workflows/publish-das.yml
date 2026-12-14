@@ -57,15 +57,8 @@ jobs:
     secrets: inherit
 
   compile-source-code:
-    needs: 
-      - determine-version
-      - build-mork-images
-    if: >-
-      always() &&
-      !cancelled() &&
-      needs.determine-version.result == 'success' &&
-      needs.determine-version.outputs.version_exists != 'true' &&
-      (needs.build-mork-images.result == 'success' || needs.build-mork-images.result == 'skipped')
+    needs: determine-version
+    if: needs.determine-version.outputs.version_exists != 'true'
     strategy:
       matrix:
         platforms: [amd64,arm64]
