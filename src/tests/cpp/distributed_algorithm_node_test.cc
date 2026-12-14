@@ -82,7 +82,7 @@ void TestMessage::act(shared_ptr<MessageFactory> node) {
 // Test cases
 
 TEST(DistributedAlgorithmNode, basics) {
-    string server_id = "localhost:40032";
+    string server_id = "localhost:40038";
     string client1_id = "localhost:40033";
     string client2_id = "localhost:40034";
     TestNode* server;

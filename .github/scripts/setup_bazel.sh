@@ -3,20 +3,13 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
-BASE_DIR="/opt"
 TMP_DIR="/tmp"
-
-DAS_DIR="${BASE_DIR}/das"
-DATA_DIR="${BASE_DIR}/data"
-GRPC_DIR="${BASE_DIR}/grpc"
-PROTO_DIR="${BASE_DIR}/proto"
-BAZEL_DIR="${BASE_DIR}/bazel"
-THIRD_PARTY="${BASE_DIR}/3rd-party"
-
+BAZEL_DIR="/opt/bazel"
 ASSETS_DIR="${REPO_ROOT}/src/assets"
 
 TOOLCHAIN_CACHE_DIR=""
-TOOLCHAIN_VERSION=1
+# Bump when the installed library layout changes. v1 on Amazon Linux packed lib/ and left the .so files in lib64.
+TOOLCHAIN_VERSION=2
 TOOLCHAIN_ASSETS=(
   "hiredis-cluster.tgz"
   "mongo-cxx-driver-r4.1.0.tar.gz"
@@ -30,7 +23,11 @@ while [[ $# -gt 0 ]]; do
     --toolchain-cache-dir)
       TOOLCHAIN_CACHE_DIR="${2:-}"
       if [[ -z "${TOOLCHAIN_CACHE_DIR}" ]]; then
-        echo "[ERROR] --toolchain-cache-dir requires a directory."
+        echo "[ERROR] --toolchain-cache-dir requires an s3:// URI. S3_TOOLCHAIN_CACHE_AMD64 is empty."
+        exit 1
+      fi
+      if [[ "${TOOLCHAIN_CACHE_DIR}" != s3://* ]]; then
+        echo "[ERROR] --toolchain-cache-dir must be an s3:// URI, got: ${TOOLCHAIN_CACHE_DIR}"
         exit 1
       fi
       shift 2
@@ -42,34 +39,55 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-echo "[INFO] Creating base directories under ${BASE_DIR}..."
-sudo mkdir -p \
-    "${DAS_DIR}" \
-    "${DATA_DIR}" \
-    "${GRPC_DIR}" \
-    "${BAZEL_DIR}" \
-    "${PROTO_DIR}" \
-    "${THIRD_PARTY}"
+link_usr_local_lib64() {
+  sudo mkdir -p /usr/local/lib
+  if [[ ! -d /usr/local/lib64 ]]; then
+    return 0
+  fi
+  local entry name dest
+  for entry in /usr/local/lib64/lib*; do
+    [[ -e "${entry}" || -L "${entry}" ]] || continue
+    name="$(basename "${entry}")"
+    dest="/usr/local/lib/${name}"
+    if [[ ! -e "${dest}" ]]; then
+      sudo ln -sfn "${entry}" "${dest}"
+    fi
+  done
+}
 
-echo "[INFO] Updating apt and installing required packages..."
-sudo apt update -y
-sudo apt install -y \
-  git build-essential curl protobuf-compiler python3 python3-pip \
-  cmake unzip uuid-runtime lcov bc \
-  libevent-dev libssl-dev pkg-config libncurses5 libpq-dev
+require_linker_libs() {
+  local name missing=0
+  for name in libhiredis.so libhiredis_cluster.so libmongocxx.so libbsoncxx.so libpqxx.so; do
+    if [[ ! -e "/usr/local/lib/${name}" ]]; then
+      echo "[ERROR] /usr/local/lib/${name} is missing. The link line only searches /usr/local/lib."
+      missing=1
+    fi
+  done
+  if [[ "${missing}" -ne 0 ]]; then
+    ls -l /usr/local/lib /usr/local/lib64 >&2 || true
+    exit 1
+  fi
+}
 
-echo "[INFO] Cleaning apt cache..."
-sudo apt clean -y || true
-sudo rm -rf /var/lib/apt/lists/* || true
+for asset in 3rd-party.tgz "${TOOLCHAIN_ASSETS[@]}"; do
+  if [[ ! -f "${ASSETS_DIR}/${asset}" ]]; then
+    echo "[ERROR] ${ASSETS_DIR}/${asset} not found."
+    exit 1
+  fi
+done
 
-# Installing bazelisk and copying other assets.
+echo "[INFO] Creating ${BAZEL_DIR}..."
+sudo mkdir -p "${BAZEL_DIR}"
+
+echo "[INFO] Installing required packages via dnf..."
+# The AMI already has curl-minimal. Installing the curl package conflicts with it.
+sudo dnf install -y \
+  git gcc gcc-c++ make kernel-headers glibc-devel \
+  protobuf-compiler python3 python3-pip \
+  cmake unzip util-linux lcov bc \
+  libevent-devel openssl-devel pkgconf-pkg-config ncurses-compat-libs libpq-devel
 
 echo "[INFO] Installing 3rd-party tools (bazelisk, buildifier)..."
-
-if [[ ! -f "${ASSETS_DIR}/3rd-party.tgz" ]]; then
-  echo "[ERROR] ${ASSETS_DIR}/3rd-party.tgz not found."
-  exit 1
-fi
 
 ARCH="$(uname -m)"
 if [[ "${ARCH}" == "aarch64" ]]; then
@@ -87,37 +105,30 @@ sudo mv "buildifier-${ARCH}" "${BAZEL_DIR}/buildifier"
 sudo chmod +x "${BAZEL_DIR}/"*
 
 TOOLCHAIN_ARCHIVE=""
+TOOLCHAIN_OBJECT=""
+TOOLCHAIN_BUILT=0
 if [[ -n "${TOOLCHAIN_CACHE_DIR}" ]]; then
-  for asset in "${TOOLCHAIN_ASSETS[@]}"; do
-    if [[ ! -f "${ASSETS_DIR}/${asset}" ]]; then
-      echo "[ERROR] ${ASSETS_DIR}/${asset} not found."
-      exit 1
-    fi
-  done
-
-  mkdir -p "${TOOLCHAIN_CACHE_DIR}"
   TOOLCHAIN_KEY="$(
     {
       echo "v${TOOLCHAIN_VERSION} ${ARCH}"
       (cd "${ASSETS_DIR}" && sha256sum "${TOOLCHAIN_ASSETS[@]}")
     } | sha256sum | cut -d ' ' -f 1
   )"
-  TOOLCHAIN_ARCHIVE="${TOOLCHAIN_CACHE_DIR}/toolchain-${ARCH}-${TOOLCHAIN_KEY}.tar.gz"
+  TOOLCHAIN_NAME="toolchain-${ARCH}-${TOOLCHAIN_KEY}.tar.gz"
+  TOOLCHAIN_OBJECT="${TOOLCHAIN_CACHE_DIR%/}/${TOOLCHAIN_NAME}"
+  TOOLCHAIN_ARCHIVE="${TMP_DIR}/${TOOLCHAIN_NAME}"
+  if aws s3 ls "${TOOLCHAIN_OBJECT}" >/dev/null 2>&1; then
+    echo "[INFO] Downloading prebuilt libraries from ${TOOLCHAIN_OBJECT}..."
+    aws s3 cp "${TOOLCHAIN_OBJECT}" "${TOOLCHAIN_ARCHIVE}" --only-show-errors
+  fi
 fi
 
 if [[ -n "${TOOLCHAIN_ARCHIVE}" && -f "${TOOLCHAIN_ARCHIVE}" ]]; then
   echo "[INFO] Restoring prebuilt libraries from ${TOOLCHAIN_ARCHIVE}..."
   sudo tar xzf "${TOOLCHAIN_ARCHIVE}" -C /usr/local
-
-  echo "/usr/local/lib" | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
-  sudo ldconfig
 else
+  TOOLCHAIN_BUILT=1
   echo "[INFO] Installing hiredis-cluster (Redis client)..."
-
-  if [[ ! -f "${ASSETS_DIR}/hiredis-cluster.tgz" ]]; then
-    echo "[ERROR] ${ASSETS_DIR}/hiredis-cluster.tgz not found."
-    exit 1
-  fi
 
   sudo cp "${ASSETS_DIR}/hiredis-cluster.tgz" "${TMP_DIR}/"
   cd "${TMP_DIR}"
@@ -127,40 +138,26 @@ else
   mkdir -p build
   cd build
 
-  cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SSL=ON ..
+  cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SSL=ON -DCMAKE_INSTALL_LIBDIR=lib ..
   make -j"$(nproc)"
   sudo make install
 
-  echo "/usr/local/lib" | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
-  sudo ldconfig
-
   echo "[INFO] Installing MongoDB C++ driver (mongo-cxx-driver-r4.1.0)..."
-
-  if [[ ! -f "${ASSETS_DIR}/mongo-cxx-driver-r4.1.0.tar.gz" ]]; then
-    echo "[ERROR] ${ASSETS_DIR}/mongo-cxx-driver-r4.1.0.tar.gz not found."
-    exit 1
-  fi
 
   sudo cp "${ASSETS_DIR}/mongo-cxx-driver-r4.1.0.tar.gz" "${TMP_DIR}/"
   cd "${TMP_DIR}"
   tar xzvf mongo-cxx-driver-r4.1.0.tar.gz
 
   cd "${TMP_DIR}/mongo-cxx-driver-r4.1.0/build/"
-  cmake .. -DCMAKE_BUILD_TYPE=Release -DMONGOCXX_OVERRIDE_DEFAULT_INSTALL_PREFIX=OFF
+  cmake .. -DCMAKE_BUILD_TYPE=Release -DMONGOCXX_OVERRIDE_DEFAULT_INSTALL_PREFIX=OFF -DCMAKE_INSTALL_LIBDIR=lib
   cmake --build . -j"$(nproc)"
   sudo cmake --build . --target install
 
   sudo ln -sf /usr/local/include/bsoncxx/v_noabi/bsoncxx/* /usr/local/include/bsoncxx
   sudo ln -sf /usr/local/include/bsoncxx/v_noabi/bsoncxx/third_party/mnmlstc/core/ /usr/local/include/core
   sudo ln -sf /usr/local/include/mongocxx/v_noabi/mongocxx/* /usr/local/include/mongocxx/
-  sudo ldconfig
 
   echo "[INFO] Installing cpp-httplib..."
-
-  if [[ ! -f "${ASSETS_DIR}/cpp-httplib-0.47.0.zip" ]]; then
-    echo "[ERROR] ${ASSETS_DIR}/cpp-httplib-0.47.0.zip not found."
-    exit 1
-  fi
 
   cp "${ASSETS_DIR}/cpp-httplib-0.47.0.zip" "${TMP_DIR}/"
   cd "${TMP_DIR}"
@@ -169,11 +166,6 @@ else
   rm -rf "${TMP_DIR}/cpp-httplib-0.47.0"*
 
   echo "[INFO] Installing utfcpp..."
-
-  if [[ ! -f "${ASSETS_DIR}/utfcpp-4.1.1.zip" ]]; then
-    echo "[ERROR] ${ASSETS_DIR}/utfcpp-4.1.1.zip not found."
-    exit 1
-  fi
 
   cp "${ASSETS_DIR}/utfcpp-4.1.1.zip" "${TMP_DIR}/"
   cd "${TMP_DIR}"
@@ -184,11 +176,6 @@ else
 
   echo "[INFO] Installing libpqxx (PostgreSQL C++ client)..."
 
-  if [[ ! -f "${ASSETS_DIR}/libpqxx-7.10.5.tar.gz" ]]; then
-    echo "[ERROR] ${ASSETS_DIR}/libpqxx-7.10.5.tar.gz not found."
-    exit 1
-  fi
-
   cp "${ASSETS_DIR}/libpqxx-7.10.5.tar.gz" "${TMP_DIR}/"
   cd "${TMP_DIR}"
   tar xzvf libpqxx-7.10.5.tar.gz
@@ -197,31 +184,30 @@ else
   cmake -S . -B build \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
       -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-      -DBUILD_TESTING=OFF \
-      -DCMAKE_INSTALL_PREFIX=/usr/local
+      -DBUILD_SHARED_LIBS=ON \
+      -DSKIP_BUILD_TEST=ON \
+      -DCMAKE_INSTALL_PREFIX=/usr/local \
+      -DCMAKE_INSTALL_LIBDIR=lib
 
   cmake --build build -j"$(nproc)"
-
   sudo cmake --install build
-  sudo ldconfig
-
-  if [[ -n "${TOOLCHAIN_ARCHIVE}" ]]; then
-    echo "[INFO] Saving compiled libraries to ${TOOLCHAIN_ARCHIVE}..."
-    sudo tar czf "${TOOLCHAIN_ARCHIVE}.tmp" -C /usr/local bin include lib
-    sudo chown "$(id -u):$(id -g)" "${TOOLCHAIN_ARCHIVE}.tmp"
-    mv "${TOOLCHAIN_ARCHIVE}.tmp" "${TOOLCHAIN_ARCHIVE}"
-  fi
 fi
 
-echo "[INFO] Creating user 'builder' (if not exists)..."
+link_usr_local_lib64
+printf '%s\n' /usr/local/lib /usr/local/lib64 | sudo tee /etc/ld.so.conf.d/local.conf >/dev/null
+sudo ldconfig
+require_linker_libs
 
-if ! id "builder" &>/dev/null; then
-  sudo useradd -ms /bin/bash builder
+if [[ "${TOOLCHAIN_BUILT}" -eq 1 && -n "${TOOLCHAIN_ARCHIVE}" ]]; then
+  echo "[INFO] Saving compiled libraries to ${TOOLCHAIN_ARCHIVE}..."
+  lib_dirs=()
+  [[ -d /usr/local/lib ]] && lib_dirs+=(lib)
+  [[ -d /usr/local/lib64 ]] && lib_dirs+=(lib64)
+  sudo tar czf "${TOOLCHAIN_ARCHIVE}.tmp" -C /usr/local bin include "${lib_dirs[@]}"
+  sudo chown "$(id -u):$(id -g)" "${TOOLCHAIN_ARCHIVE}.tmp"
+  mv "${TOOLCHAIN_ARCHIVE}.tmp" "${TOOLCHAIN_ARCHIVE}"
+  echo "[INFO] Uploading ${TOOLCHAIN_OBJECT}..."
+  aws s3 cp "${TOOLCHAIN_ARCHIVE}" "${TOOLCHAIN_OBJECT}" --only-show-errors
 fi
-
-echo "[INFO] Configuring git safe.directory for ${DAS_DIR}..."
-sudo -u builder git config --global --add safe.directory "${DAS_DIR}"
 
 echo "[INFO] Setup finished."
-echo "[INFO] DAS_DIR is: ${DAS_DIR}"
-echo "[INFO] You may want to 'cd ${DAS_DIR}' to start working."
