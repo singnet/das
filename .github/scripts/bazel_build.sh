@@ -77,15 +77,6 @@ BAZEL_LIB_OUTPUTS=(
   "bazel-bin/hyperon_das.so"
 )
 
-REQUIRED_SO_DEPS=(
-  "libmongoc2.so.2"
-  "libmongocxx.so._noabi"
-  "libhiredis.so.1.1.0"
-  "libhiredis_cluster.so.0.12"
-  "libbson2.so.2"
-  "libbsoncxx.so._noabi"
-)
-
 BUILD_BINARIES=false
 BUILD_WHEELS=false
 
@@ -156,38 +147,50 @@ if [ "$BUILD_BINARIES" = true ]; then
   done
 fi
 
-echo "[INFO] Copying required shared library dependencies into $LIB_DIR..."
+echo "[INFO] Copying shared library dependencies into $LIB_DIR..."
 
-if [ -d "$LIB_DIR" ]; then
-  find "$LIB_DIR" -type f -name "*.so" | while IFS= read -r sofile; do
-    ldd "$sofile" | awk '/=> \// { print $3 }' | while IFS= read -r dep; do
-      dep_base=$(basename "$dep")
-      for wanted in "${REQUIRED_SO_DEPS[@]}"; do
-        if [ "$dep_base" = "$wanted" ]; then
-          if [ -f "$dep" ]; then
-            cp -u "$dep" "$LIB_DIR"
-            echo "  -> copied $dep_base"
-          fi
-        fi
-      done
-    done
-  done
-fi
+is_baseline_lib() {
+  case "$1" in
+    linux-vdso.so.1|libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libresolv.so.2|libutil.so.1|libgcc_s.so.1|libstdc++.so.6|ld-linux-*.so.*)
+      return 0
+      ;;
+  esac
+  return 1
+}
 
-echo "[INFO] Copying database-adapter shared library dependencies into $LIB_DIR..."
+declare -A SEEN_SHARED_DEPS=()
+pending=()
+while IFS= read -r dep_file; do
+  pending+=("$dep_file")
+done < <(find "$BIN_DIR" "$LIB_DIR" -type f 2>/dev/null)
 
-find "$BIN_DIR" -type f -executable -name "database_adapter" | while IFS= read -r binfile; do
-    ldd "$binfile" | awk '/=> \// { print $3 }' | while IFS= read -r dep; do
-        dep_base=$(basename "$dep")
-        case "$dep_base" in
-            "libpq.so.5"|"libpqxx-7.10.so")
-                if [ -f "$dep" ]; then
-                    cp -f "$dep" "$LIB_DIR"
-                    echo "  -> copied $dep_base"
-                fi
-                ;;
-        esac
-    done
+while [ ${#pending[@]} -gt 0 ]; do
+  current="${pending[0]}"
+  if [ ${#pending[@]} -eq 1 ]; then
+    pending=()
+  else
+    pending=("${pending[@]:1}")
+  fi
+  if [[ -n "${SEEN_SHARED_DEPS[$current]:-}" ]]; then
+    continue
+  fi
+  SEEN_SHARED_DEPS["$current"]=1
+  while IFS= read -r line; do
+    libname="${line%% =>*}"
+    libname="${libname#"${libname%%[![:space:]]*}"}"
+    src="${line#*=> }"
+    src="${src%% *}"
+    [[ "$src" == /* && -f "$src" ]] || continue
+    if is_baseline_lib "$libname"; then
+      continue
+    fi
+    dest="$LIB_DIR/$libname"
+    if [[ ! -e "$dest" ]]; then
+      cp -L "$src" "$dest"
+      echo "  -> copied $libname"
+    fi
+    pending+=("$dest")
+  done < <(ldd "$current" 2>/dev/null | grep '=> /' || true)
 done
 
 echo "[INFO] Build finished successfully."
