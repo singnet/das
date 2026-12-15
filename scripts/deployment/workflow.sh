@@ -4,13 +4,11 @@ set -e
 
 # PATHS
 workdir=$(pwd)
-github_token_path="$workdir/scripts/deployment/gh_token"
 
 source "$workdir/scripts/deployment/utils.sh"
 
 # GLOBAL VARIABLES
-required_commands=(git jq curl)
-github_token=$(load_or_request_github_token "$github_token_path")
+required_commands=(git jq gh)
 
 function trigger_workflow() {
     local inputs="$1"
@@ -20,26 +18,20 @@ function trigger_workflow() {
     local repository_ref="$5"
     local payload=""
 
-    local api_url="https://api.github.com/repos/${repository_owner}/${repository_name}/actions/workflows/${repository_workflow}/dispatches"
-
     if [ "$inputs" = "{}" ] || [ -z "$inputs" ]; then
-        payload="{\"ref\": \"$repository_ref\"}"
+        payload=$(jq -nc --arg ref "$repository_ref" '{ref:$ref}')
     else
-        payload="{\"ref\": \"$repository_ref\", \"inputs\": $inputs}"
+        payload=$(jq -nc --arg ref "$repository_ref" --argjson inputs "$inputs" '{ref:$ref, inputs:$inputs}')
     fi
 
-    local response_code=$(curl -s -X POST \
-        -H "Authorization: token $github_token" \
-        -H "Accept: application/vnd.github.v3+json" \
-        "$api_url" \
-        -d "$payload" \
-        -o /dev/null -w "%{http_code}")
-
-    if [[ "$response_code" -ne 200 && "$response_code" -ne 204 ]]; then
-        print "Failed to trigger workflow: HTTP status $response_code"
-        return 1
-    else
+    if gh api --method POST \
+        -H "Accept: application/vnd.github+json" \
+        "/repos/${repository_owner}/${repository_name}/actions/workflows/${repository_workflow}/dispatches" \
+        --input - <<<"$payload" >/dev/null; then
         print "Workflow dispatch initiated successfully."
+    else
+        print "Failed to trigger workflow."
+        return 1
     fi
 }
 
@@ -56,10 +48,10 @@ function monitor_workflow_status() {
     while [[ $retry_count -lt $max_retries ]]; do
         sleep 10
 
-        local status_response=$(curl -s -X GET \
-            -H "Authorization: token $github_token" \
-            -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/${repository_owner}/${repository_name}/actions/workflows/${repository_workflow}/runs?event=workflow_dispatch")
+        local status_response
+        status_response=$(gh api \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${repository_owner}/${repository_name}/actions/workflows/${repository_workflow}/runs?event=workflow_dispatch")
 
         local repository_workflow_path=".github/workflows/$repository_workflow"
 

@@ -137,9 +137,24 @@ function create_release() {
     fi
 
     if process_package_dependencies "$package_name" "$package_dependencies"; then
+        package_workflow_inputs=""
         execute_hook_if_exists "BeforeRelease" "$package_hook_before_release"
+        if [[ -z "${package_workflow_inputs}" ]]; then
+            package_workflow_inputs=$(jq -nc --arg version "$new_package_version" '{version:$version}')
+        fi
         cd "$workdir" &>/dev/null
-        local new_package="{\"package_name\": \"${package_name}\", \"current_version\": \"${package_version}\", \"new_version\": \"${new_package_version}\", \"repository_path\": \"${package_repository_folder}\", \"repository_owner\": \"${package_repo_owner}\", \"repository_name\": \"${package_repo_name}\", \"repository_workflow\": \"${package_workflow}\", \"repository_ref\": \"$package_repo_ref\"}"
+        local new_package
+        new_package=$(jq -nc \
+            --arg package_name "$package_name" \
+            --arg current_version "$package_version" \
+            --arg new_version "$new_package_version" \
+            --arg repository_path "$package_repository_folder" \
+            --arg repository_owner "$package_repo_owner" \
+            --arg repository_name "$package_repo_name" \
+            --arg repository_workflow "$package_workflow" \
+            --arg repository_ref "$package_repo_ref" \
+            --argjson workflow_inputs "$package_workflow_inputs" \
+            '{package_name:$package_name, current_version:$current_version, new_version:$new_version, repository_path:$repository_path, repository_owner:$repository_owner, repository_name:$repository_name, repository_workflow:$repository_workflow, repository_ref:$repository_ref, workflow_inputs:$workflow_inputs}')
         add_package_to_pending_updates "$new_package"
     fi
 
@@ -187,7 +202,11 @@ function update_package() {
     IFS='|' read -r package_name current_version new_version repository_path repository_name repository_owner repository_workflow repository_ref <<<"$(extract_packages_pending_update_details "$package")"
 
     if [[ -d "$repository_path" ]]; then
-        local workflow_inputs='{"version": "'"$new_version"'"}'
+        local workflow_inputs
+        workflow_inputs=$(jq -c '.workflow_inputs // empty' <<<"$package")
+        if [[ -z "$workflow_inputs" || "$workflow_inputs" == "null" ]]; then
+            workflow_inputs=$(jq -nc --arg version "$new_version" '{version:$version}')
+        fi
 
         cd "$repository_path"
         show_git_diff
@@ -245,7 +264,7 @@ function main() {
     fi
 }
 
-
+echo "Logging into GitHub..."
 setup_gh_auth
 
 if has_backup_answers; then

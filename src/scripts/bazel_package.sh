@@ -60,7 +60,7 @@ find "$BUILT_TARGETS_PATH" -type f -executable -name "database_adapter" | while 
     ldd "$binfile" | awk '/=> \// { print $3 }' | while IFS= read -r dep; do
         dep_base=$(basename "$dep")
         case "$dep_base" in
-            "libpq.so.5")
+            "libpq.so.5"|"libpqxx-7.10.so")
                 if [ -f "$dep" ]; then
                     cp -f "$dep" "$EXTERNAL_LIBS_PATH"
                 fi

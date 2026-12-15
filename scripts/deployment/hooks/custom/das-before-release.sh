@@ -112,9 +112,24 @@ function change_bazel_das_version_definition() {
         exit 1
     fi
 
-    sed -i.bak -E "s|(--define=DAS_VERSION=).*|\1${new_package_version}|" "$bazelrc_path"
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+        sed -i '' -E "s|(--define=DAS_VERSION=).*|\\1${new_package_version}|" "$bazelrc_path"
+    else
+        sed -i -E "s|(--define=DAS_VERSION=).*|\\1${new_package_version}|" "$bazelrc_path"
+    fi
     echo "DAS_VERSION updated to $new_package_version in $bazelrc_path"
+}
+
+function collect_das_inputs() {
+    package_workflow_inputs='{}'
+
+    if boolean_prompt "Build and push the Mork images? [y/n] "; then
+        package_workflow_inputs=$(jq -nc --argjson current "$package_workflow_inputs" '. + {build_mork:"true"}')
+    else
+        package_workflow_inputs=$(jq -nc --argjson current "$package_workflow_inputs" '. + {build_mork:"false"}')
+    fi
 }
 
 change_bazel_das_version_definition
 generate_release_notes
+collect_das_inputs

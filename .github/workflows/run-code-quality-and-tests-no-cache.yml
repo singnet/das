@@ -34,7 +34,7 @@ jobs:
   report:
     needs: [format-check, unit-tests]
     if: always()
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     outputs:
       failed_job: ${{ steps.failed-job.outputs.name }}
     steps:

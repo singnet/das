@@ -1,9 +1,16 @@
 name: Build Mork Server and Loader Images
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: DAS version used in the Mork image tags
+        required: true
+        type: string
   workflow_call:
     inputs:
       version:
+        description: DAS version used in the Mork image tags
         required: true
         type: string
 
@@ -13,8 +20,8 @@ jobs:
       matrix:
         platforms: [amd64, arm64]
     runs-on:
-      - self-hosted
-      - ${{ matrix.platforms }}
+      - codebuild-singnet-das-${{ matrix.platforms }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - mork-${{ matrix.platforms }}
 
     steps:
       - name: Checkout code
@@ -46,7 +53,7 @@ jobs:
 
   publish-manifests:
     needs: build-mork-images
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
 
     steps:
       - name: Log in to Docker Hub

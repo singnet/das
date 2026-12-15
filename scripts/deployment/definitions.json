@@ -8,25 +8,8 @@
       "beforeRelease": "custom/das-before-release.sh"
     },
     "dependencies": [
-      "das-metta-parser",
       "das-toolbox"
     ]
-  },
-  {
-    "name": "das-metta-parser",
-    "repository": "https://github.com/singnet/das-metta-parser.git",
-    "workflow": "build.yml",
-    "ref": "master",
-    "hooks": {},
-    "dependencies": []
-  },
-  {
-    "name": "das-database-adapter",
-    "repository": "https://github.com/singnet/das-database-adapter.git",
-    "workflow": "run-tests.yml",
-    "ref": "master",
-    "hooks": {},
-    "dependencies": []
   },
   {
     "name": "das-toolbox",
@@ -37,6 +20,6 @@
       "beforeRelease": "custom/das-toolbox-before-release.sh",
       "dependencyCheck": "custom/das-toolbox-dependency-check.sh"
     },
-    "dependencies": ["das-metta-parser", "das-database-adapter"]
+    "dependencies": []
   }
 ]
