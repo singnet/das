@@ -147,14 +147,19 @@ function show_git_diff() {
 
 function set_git_identity() {
   local gh_user=""
+  local gh_id=""
   local gh_email=""
 
-  gh_user=$(gh api user | jq -r '.login')
-  gh_email=$(gh api user/emails | jq -r '.[0].email')
+  gh_user=$(gh api user --jq .login)
+  gh_id=$(gh api user --jq .id)
+  gh_email=$(gh api user --jq '.email // empty')
+  if [[ -z "$gh_email" || "$gh_email" == "null" ]]; then
+    gh_email="${gh_id}+${gh_user}@users.noreply.github.com"
+  fi
 
   print ":green:Setting git identity to $gh_user:$gh_email:/green:"
-  git config user.name "$gh_user"
-  git config user.email "$gh_email"
+  git config --local user.name "$gh_user"
+  git config --local user.email "$gh_email"
 }
 
 function commit_and_push_changes() {
@@ -179,9 +184,10 @@ function commit_and_push_changes() {
 }
 
 function setup_gh_auth() {
- if ! gh auth status >/dev/null 2>&1; then 
-    gh auth login -h github.com # Forcing GH Auth to web instead of PAT for better security. Web Auth is more controlled.
+  if ! gh auth status >/dev/null 2>&1; then
+    gh auth login -h github.com -w
   fi
+  gh auth setup-git
 }
 
 function clone_repo_to_temp_dir() {
