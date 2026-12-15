@@ -196,6 +196,24 @@ generate_metta_file() {
     echo "The MeTTa file was generated at: $filename"
 }
 
+wait_for_attention_broker() {
+    local port="$1"
+    local log_file="$2"
+    local _
+
+    for _ in $(seq 1 30); do
+        if (echo >/dev/tcp/127.0.0.1/"${port}") >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 1
+    done
+    echo "Attention Broker did not open port ${port}." >&2
+    if [[ -f "${log_file}" ]]; then
+        cat "${log_file}" >&2
+    fi
+    return 1
+}
+
 init_environment() {
     local log_file="$1"
 
@@ -247,12 +265,7 @@ PY
     fi
     "${repo_root}/src/bazel-bin/attention_broker_service" "0.0.0.0:${ATTENTION_BROKER_PORT}" >/tmp/attention_broker_benchmark.log 2>&1 &
     echo $! > /tmp/attention_broker_benchmark.pid
-    for _ in $(seq 1 30); do
-        if (echo >/dev/tcp/127.0.0.1/"${ATTENTION_BROKER_PORT}") >/dev/null 2>&1; then
-            break
-        fi
-        sleep 1
-    done
+    wait_for_attention_broker "${ATTENTION_BROKER_PORT}" /tmp/attention_broker_benchmark.log
     echo -e "\r\033[K${GREEN}Redis, MongoDB and Attention Broker initialization completed!${RESET}"
     
     # Query Agent
