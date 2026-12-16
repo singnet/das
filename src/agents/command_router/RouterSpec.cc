@@ -8,11 +8,6 @@ using namespace command_router;
 
 namespace {
 
-bool is_reserved_key(const string& key) {
-    return key == "metta" || key == "atom_type" || key == "name" || key == "targets" ||
-           key == "is_toplevel";
-}
-
 bool is_nonempty_string(const nlohmann::json& value) {
     return value.is_string() && !value.get_ref<const string&>().empty();
 }
@@ -59,14 +54,17 @@ bool command_router::validate_add_atom_spec(const nlohmann::json& spec,
                     error_message = field_path + " must be a non-empty string";
                     return false;
                 }
-            } else if (key == "name" || key == "targets") {
-                error_message = path + ".metta cannot be combined with name or targets";
+            } else if (key == "name" || key == "targets" || key == "atom_type") {
+                error_message = path + ".metta cannot be combined with name, targets or atom_type";
                 return false;
+            } else if (key == "is_toplevel") {
+                if (!value.is_boolean()) {
+                    error_message = field_path + " must be a bool";
+                    return false;
+                }
             } else if (key == "metta_expression") {
                 error_message = field_path + " cannot be set by the caller";
                 return false;
-            } else if (is_reserved_key(key)) {
-                continue;
             } else if (!validate_custom_attribute_value(value, field_path, error_message)) {
                 return false;
             }

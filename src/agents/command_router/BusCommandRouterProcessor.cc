@@ -495,8 +495,9 @@ string command_router::BusCommandRouterProcessor::add_atom_recursive(const json&
     const Properties custom_attributes = extract_custom_attributes(spec, path);
 
     if (spec.contains("metta")) {
+        const bool stored_toplevel = optional_bool(spec, "is_toplevel", toplevel);
         const string handle = add_metta_expression(
-            *this->atomdb, spec["metta"].get<string>(), custom_attributes, toplevel);
+            *this->atomdb, spec["metta"].get<string>(), custom_attributes, stored_toplevel);
         if (handle.empty()) {
             RAISE_ERROR(path + " produced an empty handle");
         }

@@ -742,6 +742,52 @@ TEST(BusCommandRouterProcessorTest, add_atom_metta_keeps_generated_expression) {
               "deleted");
 }
 
+TEST(BusCommandRouterProcessorTest, add_atom_metta_stores_is_toplevel_false) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string expression = "(Similarity \"router_metta_toplevel_a\" \"router_metta_toplevel_b\")";
+    const string handle = router_processor->execute_atomdb_cmd(
+        "add_atom", json({{"metta", expression}, {"is_toplevel", false}}).dump());
+
+    auto atom = AtomDBSingleton::get_instance()->get_atom(handle);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_FALSE(atom->is_toplevel);
+    EXPECT_EQ(atom->custom_attributes.get<string>("metta_expression"), expression);
+
+    EXPECT_EQ(router_processor->execute_atomdb_cmd(
+                  "delete_atom", json({{"handle", handle}, {"delete_link_targets", true}}).dump()),
+              "deleted");
+}
+
+TEST(BusCommandRouterProcessorTest, add_atom_metta_rejects_invalid_toplevel_and_type) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    const string bad_toplevel =
+        R"json({"metta":"(Similarity \"human\" \"chimp\")","is_toplevel":"no"})json";
+    const string bad_type = R"json({"metta":"(Similarity \"human\" \"chimp\")","atom_type":1})json";
+    const string both =
+        R"json({"metta":"(Similarity \"human\" \"chimp\")","is_toplevel":"no","atom_type":1})json";
+
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", bad_toplevel);
+        FAIL() << "non-bool is_toplevel must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()), "add_atom.is_toplevel must be a bool");
+    }
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", bad_type);
+        FAIL() << "atom_type combined with metta must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()),
+                  "add_atom.metta cannot be combined with name, targets or atom_type");
+    }
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", both);
+        FAIL() << "invalid is_toplevel and atom_type must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()),
+                  "add_atom.metta cannot be combined with name, targets or atom_type");
+    }
+}
+
 TEST(BusCommandRouterProcessorTest, add_atom_nested_metta_target_is_not_toplevel) {
     auto router_processor = make_shared<BusCommandRouterProcessor>();
     const string payload = R"json({"atom_type":"Expression","targets":[{"metta":"(f a)"}]})json";
@@ -1298,6 +1344,39 @@ TEST(HttpCommandProxyFactoryTest, create_add_and_delete_atom_accept_metta) {
         error);
     EXPECT_EQ(both, nullptr);
     EXPECT_NE(error.find("metta"), string::npos);
+}
+
+TEST(HttpCommandProxyFactoryTest, create_add_atom_metta_checks_toplevel_and_type) {
+    string error;
+    auto with_toplevel = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom", {{"metta", "(Similarity \"human\" \"monkey\")"}, {"is_toplevel", false}}}},
+        error);
+    ASSERT_NE(with_toplevel, nullptr) << error;
+    const json spec = json::parse(with_toplevel->get_args()[1]);
+    EXPECT_FALSE(spec["is_toplevel"].get<bool>());
+
+    auto bad_toplevel = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom", {{"metta", "(Similarity \"human\" \"chimp\")"}, {"is_toplevel", "no"}}}},
+        error);
+    EXPECT_EQ(bad_toplevel, nullptr);
+    EXPECT_EQ(error, "params.add_atom.is_toplevel must be a bool");
+
+    auto bad_type = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom", {{"metta", "(Similarity \"human\" \"chimp\")"}, {"atom_type", 1}}}},
+        error);
+    EXPECT_EQ(bad_type, nullptr);
+    EXPECT_EQ(error, "params.add_atom.metta cannot be combined with name, targets or atom_type");
+
+    auto both = HttpCommandProxyFactory::create(
+        HttpCommandProxyFactory::ADD_ATOM,
+        {{"add_atom",
+          {{"metta", "(Similarity \"human\" \"chimp\")"}, {"is_toplevel", "no"}, {"atom_type", 1}}}},
+        error);
+    EXPECT_EQ(both, nullptr);
+    EXPECT_EQ(error, "params.add_atom.metta cannot be combined with name, targets or atom_type");
 }
 
 TEST(HttpCommandProxyFactoryTest, create_delete_atom_builds_arg) {

@@ -271,7 +271,10 @@ Required arguments:
             metta: {"metta":"(Similarity \"human\" \"monkey\")"}
             Use name for a node or targets for a link, not both.
             Each target is a handle or a nested node/link object (same shape, any depth).
-            metta cannot be combined with name or targets.
+            metta cannot be combined with name, targets or atom_type.
+            Optional is_toplevel must be a bool and is stored on the atom
+            (default true for a root link or MeTTa expression, false for a node
+            or a nested target).
             Any other field is stored as a custom attribute of that atom
             (the expression atom, for MeTTa).
             Callers cannot set metta_expression. The MeTTa path fills it in.
