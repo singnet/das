@@ -42,6 +42,16 @@ cc_library(
 )
 
 cc_library(
+    name = "router_spec",
+    srcs = ["RouterSpec.cc"],
+    hdrs = ["RouterSpec.h"],
+    includes = ["."],
+    deps = [
+        "@nlohmann_json//:json",
+    ],
+)
+
+cc_library(
     name = "atom_expression",
     srcs = ["AtomExpression.cc"],
     hdrs = ["AtomExpression.h"],
@@ -62,6 +72,7 @@ cc_library(
         ":atom_expression",
         ":bus_command_router_proxy",
         ":evolution_metta_parser",
+        ":router_spec",
         "//agents/evolution:query_evolution_proxy",
         "//agents/link_creation_agent:link_creation_proxy",
         "//agents/query_engine:pattern_matching_query_proxy",

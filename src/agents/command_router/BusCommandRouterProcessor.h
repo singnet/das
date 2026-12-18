@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
 
@@ -13,6 +14,7 @@
 #include "ServiceBus.h"
 
 using namespace std;
+using json = nlohmann::json;
 using namespace service_bus;
 using namespace agents;
 using namespace query_engine;
@@ -61,6 +63,7 @@ class BusCommandRouterProcessor : public BusCommandProcessor {
     void handle_add_atom(shared_ptr<BusCommandRouterProxy> proxy, const string& arg);
     void handle_delete_atom(shared_ptr<BusCommandRouterProxy> proxy, const string& arg);
     string add_atom(const string& arg);
+    string add_atom_recursive(const json& spec, const string& path, bool toplevel = true);
     string delete_atom(const string& arg);
 
     void forward_to_service(shared_ptr<BusCommandRouterProxy> router_proxy,
