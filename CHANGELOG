@@ -1,13 +1,13 @@
 Highlights
 
-* Move Keychain to commons and add it as parameter in LinkSchema::match (#1339)
-* Integration of LCA in t evaluation_evolution (#1330)
+* Implement truth-value in MettaParserActions (#1357)
+* Add AtomDB::get_node_name(handle) (#1352)
+* Rematch authorized links in ProtectedAtomDB::query_for_pattern (#1343)
+* AtomDB: add get_atoms/get_nodes/get_links - batch lookup methods (#1338)
 
 Bug Fixes
 
-* DAS-CLI setup fix on unitary tests pipeline. (#1348)
-
 Minor Changes
 
-* Add code comment for ATOM_HANDLE_LENGTH. (#1347)
-* Fix changelog message format. (#1346)
+* Migrate DAS pipelines to AWS premises using CodeBuild hosted runners (#1372 / #1373)
+* Enable github-hosted runners for unit-check workflows. (#1362)

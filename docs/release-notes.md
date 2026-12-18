@@ -1,5 +1,8 @@
 # Release Notes
 
+## DAS Version 1.5.1
+
+### Changelog
 ## DAS Version 1.2.0
 
 ### Changelog
