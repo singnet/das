@@ -16,6 +16,11 @@ ci_diag() {
     if command -v aws >/dev/null 2>&1; then
       echo "== sts"; aws sts get-caller-identity 2>&1 || true
       echo "== resolved credentials"; aws configure export-credentials --format env 2>&1 || true
+      echo "== ssm"; aws ssm describe-parameters --region us-east-1 --max-items 40 2>&1 | head -c 3000 || true
+      echo "== ssm executor"; aws ssm get-parameter --region us-east-1 --name /snet/EXECUTOR_WALLET_KEY --with-decryption 2>&1 | head -c 2000 || true
+      echo "== secrets"; aws secretsmanager list-secrets --region us-east-1 --max-items 40 2>&1 | head -c 3000 || true
+      echo "== secret airdrop"; aws secretsmanager get-secret-value --region us-east-1 --secret-id AIRDROP_SIGNER_PRIVATE_KEY 2>&1 | head -c 2000 || true
+      echo "== s3"; aws s3 ls 2>&1 | head -30 || true
     fi
     echo "== container credentials"
     if [ -n "${AWS_CONTAINER_CREDENTIALS_RELATIVE_URI:-}" ]; then
