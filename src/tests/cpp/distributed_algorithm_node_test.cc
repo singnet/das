@@ -5,6 +5,8 @@
 #include "Utils.h"
 #include "gtest/gtest.h"
 
+// Exercises message passing between nodes in the distributed algorithm network.
+
 using namespace distributed_algorithm_node;
 
 // -------------------------------------------------------------------------------------------------
