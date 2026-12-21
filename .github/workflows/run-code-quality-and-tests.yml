@@ -22,7 +22,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  approve-workflow-execution:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    environment: approve-workflow-execution
+    steps:
+      - name: Workflow execution approved
+        run: echo "Approved"
+
   format-check:
+    needs: approve-workflow-execution
+    if: ${{ !cancelled() && (needs.approve-workflow-execution.result == 'success' || needs.approve-workflow-execution.result == 'skipped') }}
     uses: ./.github/workflows/run-format-check.yaml
     secrets: inherit
 
