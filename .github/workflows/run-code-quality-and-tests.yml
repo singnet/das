@@ -32,7 +32,6 @@ jobs:
 
   format-check:
     needs: approve-workflow-execution
-    if: ${{ !cancelled() && (needs.approve-workflow-execution.result == 'success' || needs.approve-workflow-execution.result == 'skipped') }}
     uses: ./.github/workflows/run-format-check.yaml
     secrets: inherit
 
