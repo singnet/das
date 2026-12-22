@@ -460,6 +460,24 @@ Properties extract_custom_attributes(const json& spec, const string& path) {
     }
     return attributes;
 }
+
+// Visit every referenced handle in this subtree before add_atom_recursive writes.
+void require_target_handles_exist(atomdb::AtomDB& db, const json& spec, const string& path) {
+    if (spec.contains("metta") || !spec.contains("targets")) {
+        return;
+    }
+    const string targets_path = path + ".targets";
+    for (const auto& target : spec["targets"]) {
+        if (target.is_string()) {
+            const string& handle = target.get_ref<const string&>();
+            if (!db.atom_exists(handle)) {
+                RAISE_ERROR(targets_path + " handle does not exist: " + handle);
+            }
+        } else if (target.is_object()) {
+            require_target_handles_exist(db, target, targets_path);
+        }
+    }
+}
 }  // namespace
 
 string BusCommandRouterProcessor::execute_atomdb_cmd(const string& command, const string& arg) {
@@ -492,6 +510,7 @@ string BusCommandRouterProcessor::add_atom(const string& arg) {
 string command_router::BusCommandRouterProcessor::add_atom_recursive(const json& spec,
                                                                      const string& path,
                                                                      bool toplevel) {
+    require_target_handles_exist(*this->atomdb, spec, path);
     const Properties custom_attributes = extract_custom_attributes(spec, path);
 
     if (spec.contains("metta")) {

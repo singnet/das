@@ -837,6 +837,47 @@ TEST(BusCommandRouterProcessorTest, add_atom_invalid_custom_attribute_does_not_s
     EXPECT_FALSE(db->node_exists(bad.handle()));
 }
 
+TEST(BusCommandRouterProcessorTest, add_atom_missing_handle_does_not_store_nested_atom) {
+    auto router_processor = make_shared<BusCommandRouterProcessor>();
+    auto db = AtomDBSingleton::get_instance();
+
+    const atoms::Node nested("Symbol", "missing_handle_nested_probe");
+    const atoms::Node sibling("Symbol", "missing_handle_sibling_probe");
+    const atoms::Node missing("Symbol", "missing_handle_absent_probe");
+    db->delete_atom(nested.handle(), false);
+    db->delete_atom(sibling.handle(), false);
+    db->delete_atom(missing.handle(), false);
+    ASSERT_FALSE(db->atom_exists(missing.handle()));
+
+    const json nested_then_missing = {
+        {"atom_type", "Expression"},
+        {"targets",
+         json::array({json{{"atom_type", "Symbol"}, {"name", "missing_handle_nested_probe"}},
+                      missing.handle()})}};
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", nested_then_missing.dump());
+        FAIL() << "missing target handle must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()), "add_atom.targets handle does not exist: " + missing.handle());
+    }
+    EXPECT_FALSE(db->node_exists(nested.handle()));
+
+    const json sibling_then_nested_missing = {
+        {"atom_type", "Expression"},
+        {"targets",
+         json::array(
+             {json{{"atom_type", "Symbol"}, {"name", "missing_handle_sibling_probe"}},
+              json{{"atom_type", "Expression"}, {"targets", json::array({missing.handle()})}}})}};
+    try {
+        router_processor->execute_atomdb_cmd("add_atom", sibling_then_nested_missing.dump());
+        FAIL() << "nested missing target handle must be rejected";
+    } catch (const runtime_error& error) {
+        EXPECT_EQ(string(error.what()),
+                  "add_atom.targets.targets handle does not exist: " + missing.handle());
+    }
+    EXPECT_FALSE(db->node_exists(sibling.handle()));
+}
+
 TEST(BusCommandRouterProcessorTest, add_atom_rejects_object_custom_attribute) {
     auto router_processor = make_shared<BusCommandRouterProcessor>();
     const string payload = R"({"atom_type":"Symbol","name":"x","metadata":{"source":"test"}})";
