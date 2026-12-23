@@ -273,7 +273,7 @@ cc_binary(
 )
 
 # Meta-target for CI: building this forces all production binaries to compile/link.
-# Used by .github/workflows/run-unit-tests.yml and bazel_build.sh.
+# Used by .github/workflows/run-unit-tests.yml and bazel_build.sh. 
 genrule(
     name = "ci_binaries",
     srcs = [
